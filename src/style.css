@@ -10,7 +10,9 @@
   --ok: #2f9e6f;
   --warn: #c27c0e;
   --shadow: 0 12px 40px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.12);
-  color-scheme: light dark;
+  /* No `color-scheme: dark` here: in dark mode it gives the webview an
+     opaque dark canvas, which shows as a square behind the rounded card in
+     the transparent windows. Only the settings page opts in. */
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -23,7 +25,7 @@
   }
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; background: transparent; }
 body {
   font: 14px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   color: var(--fg);
