@@ -652,7 +652,7 @@ pub fn show_picker(app: &AppHandle, mode: &str) {
     if let (Some(w), Some((screen, _))) =
         (app.get_webview_window(PICKER), platform::cursor_screen(app))
     {
-        let (pw, ph) = (380.0, 460.0);
+        let (pw, ph) = (396.0, 476.0);
         let _ = w.set_position(LogicalPosition::new(
             screen.x + (screen.w - pw) / 2.0,
             screen.y + (screen.h - ph) / 3.0,

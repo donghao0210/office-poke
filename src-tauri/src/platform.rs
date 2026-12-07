@@ -63,6 +63,11 @@ mod mac {
         let _ = panel.add_style_mask(StyleMask::empty().nonactivating_panel().into());
         panel.set_collection_behavior(behaviour().into());
         panel.set_hides_on_deactivate(false);
+        // Only the rounded card may show: clear, non-opaque background and
+        // no native shadow (AppKit draws it around the whole rectangle).
+        // The cards draw their own CSS shadow.
+        panel.set_transparent(true);
+        panel.set_has_shadow(false);
         if label == super::EDGE {
             panel.set_ignores_mouse_events(true);
         }

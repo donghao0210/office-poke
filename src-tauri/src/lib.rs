@@ -120,14 +120,16 @@ pub fn run() {
 fn create_windows(app: &tauri::AppHandle) -> tauri::Result<()> {
     let picker = WebviewWindowBuilder::new(app, PICKER, WebviewUrl::App("picker.html".into()))
         .title("Office Poke")
-        .inner_size(380.0, 460.0)
+        .inner_size(396.0, 476.0)
         .decorations(false)
         .transparent(true)
         .resizable(false)
         .skip_taskbar(true)
         .always_on_top(true)
         .visible(false)
-        .shadow(true)
+        // No native shadow: on macOS it is drawn around the whole square
+        // window. The panel's rounded card has a CSS shadow instead.
+        .shadow(false)
         .build()?;
     let h = app.clone();
     picker.on_window_event(move |e| {

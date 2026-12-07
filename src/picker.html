@@ -5,13 +5,15 @@
   <title>Office Poke</title>
   <link rel="stylesheet" href="style.css" />
   <style>
-    body { padding: 10px; }
+    /* The window is transparent; the padding leaves room for the CSS shadow
+       so it fades out instead of being cut off at the window edge. */
+    body { padding: 18px; }
     .panel {
-      height: calc(100vh - 20px);
+      height: calc(100vh - 36px);
       background: var(--bg);
       border: 1px solid var(--line);
       border-radius: 14px;
-      box-shadow: var(--shadow);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.2);
       display: flex;
       flex-direction: column;
       overflow: hidden;
