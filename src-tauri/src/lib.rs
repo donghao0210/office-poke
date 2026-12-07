@@ -59,6 +59,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
             diag::page_ready,
+            commands::close_window,
             commands::set_hidden,
             commands::leave_office_poke,
             fit::fit_content,

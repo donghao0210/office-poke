@@ -71,6 +71,22 @@ pub fn page_ready(window: tauri::WebviewWindow) {
         .insert(window.label().to_string());
 }
 
+/// Has this window's page loaded (and not been closed since)?
+pub fn is_ready(label: &str) -> bool {
+    READY
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|s| s.contains(label))
+}
+
+/// Forget a window's page (it is being closed).
+pub fn forget(label: &str) {
+    if let Some(set) = READY.lock().unwrap().as_mut() {
+        set.remove(label);
+    }
+}
+
 /// Start the watchdog for a window that is about to be created.
 pub fn expect_page(app: &AppHandle, label: &str) {
     let app = app.clone();

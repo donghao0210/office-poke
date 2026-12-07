@@ -183,7 +183,7 @@ $("leave").addEventListener("click", async () => {
     setMsg($("save-msg"), String(err), "error");
   }
 });
-$("close").addEventListener("click", () => window.close());
+$("close").addEventListener("click", () => invoke("close_window"));
 
 $("save").addEventListener("click", async () => {
   const pinned = [];
