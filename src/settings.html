@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Office Poke settings</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body { background: var(--bg); overflow-y: auto; -webkit-user-select: text; user-select: text; }
+    main { padding: 20px 22px 28px; max-width: 560px; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 22px 0 8px; }
+    label { display: block; margin: 10px 0 4px; font-weight: 550; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: none; }
+    .row > .grow { flex: 1; min-width: 0; }
+    .check { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-weight: 400; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .hotkey { cursor: pointer; caret-color: transparent; }
+    .pin { margin: 6px 0; }
+    .pin select { width: 55%; }
+    .pin input { width: 45%; }
+    #welcome { background: var(--bg-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+    #save-msg { margin-left: 8px; }
+    footer { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 4px; border-top: 1px solid var(--line); margin-top: 22px; }
+    .snooze button { padding: 5px 10px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Office Poke</h1>
+  <div id="welcome" hidden>
+    Welcome! Import the office config file you were given (or paste the server and token),
+    type your name, and save. That's it.
+  </div>
+
+  <h2>You</h2>
+  <label for="name">Your name</label>
+  <input id="name" type="text" maxlength="60" placeholder="e.g. Sam Lee" />
+  <div class="hint" id="slug-hint"></div>
+  <label>Photo</label>
+  <div class="row">
+    <span id="avatar-preview"></span>
+    <button id="pick-photo">Choose photo…</button>
+    <button id="clear-photo">Use initials</button>
+    <input id="photo-file" type="file" accept="image/*" hidden />
+  </div>
+
+  <h2>Office connection</h2>
+  <div class="row">
+    <button id="import">Import office config file…</button>
+    <input id="config-file" type="file" accept=".json,application/json" hidden />
+  </div>
+  <label for="server">Server URL</label>
+  <input id="server" type="url" placeholder="https://poke.example.com" spellcheck="false" />
+  <label for="token">Office token</label>
+  <input id="token" type="password" placeholder="tk_…" spellcheck="false" autocomplete="off" />
+  <div class="hint" id="token-hint"></div>
+  <div class="row" style="margin-top:8px">
+    <button id="test">Test connection</button>
+    <span id="test-msg" class="grow hint"></span>
+  </div>
+
+  <h2>Hotkeys</h2>
+  <label>Quick picker</label>
+  <input id="picker-hotkey" class="hotkey" type="text" readonly />
+  <div class="hint">Click, then press the keys. Backspace clears. In the picker: Enter = 👀 Attention, Shift+Enter = 🙋 Come here.</div>
+  <label>Pinned people (tray menu, up to 3)</label>
+  <div id="pins"></div>
+  <div class="hint">A pinned hotkey sends 👀 Attention; hold Shift with it for 🙋 Come here (so don't use Shift in it).</div>
+
+  <h2>General</h2>
+  <label class="check"><input id="autostart" type="checkbox" /> Launch at login</label>
+  <label class="check"><input id="sound" type="checkbox" /> Play a short sound when poked</label>
+
+  <h2>Don't poke me</h2>
+  <div class="row snooze">
+    <button data-snooze="min30">30 min</button>
+    <button data-snooze="hour1">1 hour</button>
+    <button data-snooze="end_of_day">End of day</button>
+    <button data-snooze="off">Resume</button>
+  </div>
+  <div class="hint" id="snooze-hint"></div>
+
+  <h2>About</h2>
+  <div class="row">
+    <span class="grow hint" id="version"></span>
+    <button id="update">Check for updates</button>
+  </div>
+
+  <footer class="row">
+    <button id="save" class="primary">Save</button>
+    <span id="save-msg" class="grow"></span>
+    <button id="close">Close</button>
+  </footer>
+</main>
+<script src="common.js"></script>
+<script src="settings.js"></script>
+</body>
+</html>

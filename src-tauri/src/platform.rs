@@ -1,0 +1,307 @@
+//! Platform glue for windows that must float above everything without taking
+//! focus.
+//!
+//! - macOS: the card, the edge, the toast and the picker become `NSPanel`s
+//!   (tauri-nspanel) at screen-saver level, joined to all Spaces and allowed
+//!   beside full-screen apps. Card and edge are non-activating: showing or
+//!   clicking them never activates Office Poke, so the app being typed in keeps
+//!   focus.
+//! - Windows: the card, edge and toast are created `focusable(false)` (tao sets
+//!   `WS_EX_NOACTIVATE`) and shown with `SW_SHOWNOACTIVATE` + `HWND_TOPMOST`.
+//! - Linux (dev only): best effort with plain always-on-top windows.
+
+use tauri::{AppHandle, Manager, WebviewWindow};
+
+pub const PICKER: &str = "picker";
+pub const CARD: &str = "card";
+pub const EDGE: &str = "edge";
+pub const TOAST: &str = "toast";
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use tauri_nspanel::{tauri_panel, CollectionBehavior, PanelLevel, StyleMask, WebviewWindowExt};
+
+    tauri_panel! {
+        // Card: can become key only when clicked (so Esc works after a click).
+        panel!(CardPanel {
+            config: {
+                can_become_key_window: true,
+                is_floating_panel: true
+            }
+        })
+        // Edge: never key, never main.
+        panel!(EdgePanel {
+            config: {
+                can_become_key_window: false,
+                is_floating_panel: true
+            }
+        })
+        // Picker: takes keys (the user summoned it) without activating the app.
+        panel!(PickerPanel {
+            config: {
+                can_become_key_window: true,
+                is_floating_panel: true
+            }
+        })
+    }
+
+    fn behaviour() -> CollectionBehavior {
+        CollectionBehavior::new()
+            .can_join_all_spaces()
+            .full_screen_auxiliary()
+            .stationary()
+            .ignores_cycle()
+    }
+
+    pub fn make_panel(win: &tauri::WebviewWindow, label: &str) -> tauri::Result<()> {
+        let panel = match label {
+            super::CARD | super::TOAST => win.to_panel::<CardPanel>()?,
+            super::EDGE => win.to_panel::<EdgePanel>()?,
+            _ => win.to_panel::<PickerPanel>()?,
+        };
+        panel.set_level(PanelLevel::ScreenSaver.value());
+        let _ = panel.add_style_mask(StyleMask::empty().nonactivating_panel().into());
+        panel.set_collection_behavior(behaviour().into());
+        panel.set_hides_on_deactivate(false);
+        if label == super::EDGE {
+            panel.set_ignores_mouse_events(true);
+        }
+        Ok(())
+    }
+}
+
+/// Turn freshly built windows into the right native kind. Call on the main
+/// thread (in `setup`).
+#[cfg_attr(target_os = "linux", allow(unused_variables))]
+pub fn prepare(win: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    if let Err(e) = mac::make_panel(win, win.label()) {
+        eprintln!("office-poke: could not make {} a panel: {e}", win.label());
+    }
+    // On Linux (GTK) this panics on a window that was never shown, so it is
+    // applied after showing instead (see show_passive).
+    #[cfg(not(target_os = "linux"))]
+    if win.label() == EDGE {
+        let _ = win.set_ignore_cursor_events(true);
+    }
+}
+
+/// Show a card/edge window without activating the app or taking focus.
+pub fn show_passive(app: &AppHandle, label: &'static str) {
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        {
+            use tauri_nspanel::ManagerExt;
+            if let Ok(panel) = app2.get_webview_panel(label) {
+                panel.order_front_regardless();
+                return;
+            }
+        }
+        let Some(win) = app2.get_webview_window(label) else {
+            return;
+        };
+        #[cfg(windows)]
+        {
+            if let Ok(hwnd) = win.hwnd() {
+                win32::show_no_activate(hwnd.0 as _);
+                return;
+            }
+        }
+        let _ = win.show();
+        let _ = win.set_always_on_top(true);
+        if label == EDGE {
+            let _ = win.set_ignore_cursor_events(true);
+        }
+    });
+}
+
+/// Show the picker and give it keyboard focus (the user asked for it).
+pub fn show_focused(app: &AppHandle, label: &'static str) {
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        {
+            use tauri_nspanel::ManagerExt;
+            if let Ok(panel) = app2.get_webview_panel(label) {
+                panel.show_and_make_key();
+                return;
+            }
+        }
+        if let Some(win) = app2.get_webview_window(label) {
+            let _ = win.show();
+            let _ = win.set_always_on_top(true);
+            let _ = win.set_focus();
+        }
+    });
+}
+
+pub fn hide(app: &AppHandle, label: &'static str) {
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        {
+            use tauri_nspanel::ManagerExt;
+            if let Ok(panel) = app2.get_webview_panel(label) {
+                panel.hide();
+                return;
+            }
+        }
+        if let Some(win) = app2.get_webview_window(label) {
+            let _ = win.hide();
+        }
+    });
+}
+
+#[cfg(windows)]
+mod win32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
+    };
+
+    pub fn show_no_activate(hwnd: windows_sys::Win32::Foundation::HWND) {
+        unsafe {
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+    }
+}
+
+/// Logical rectangle helpers for placing windows on the monitor under the cursor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Rect {
+    pub fn contains(&self, px: f64, py: f64) -> bool {
+        px >= self.x && px <= self.x + self.w && py >= self.y && py <= self.y + self.h
+    }
+}
+
+/// Where the poke card goes: top-centre of `screen`, below the menu bar,
+/// pushed down if the cursor is over that spot so a click in progress can't
+/// land on it.
+pub fn card_rect(screen: Rect, w: f64, h: f64, cursor: Option<(f64, f64)>) -> Rect {
+    let top_margin = 36.0;
+    let mut r = Rect {
+        x: screen.x + (screen.w - w) / 2.0,
+        y: screen.y + top_margin,
+        w,
+        h,
+    };
+    if let Some((cx, cy)) = cursor {
+        let guard = Rect {
+            x: r.x - 24.0,
+            y: r.y - 24.0,
+            w: r.w + 48.0,
+            h: r.h + 48.0,
+        };
+        if guard.contains(cx, cy) {
+            r.y = cy + 48.0;
+            // Not off the bottom of the screen.
+            r.y = r.y.min(screen.y + screen.h - h - 12.0);
+            if (Rect {
+                x: r.x,
+                y: r.y,
+                w,
+                h,
+            })
+            .contains(cx, cy)
+            {
+                // Cursor is near the bottom: go above it instead.
+                r.y = (cy - h - 48.0).max(screen.y);
+            }
+        }
+    }
+    r
+}
+
+/// A logical point (x, y).
+pub type Point = (f64, f64);
+
+/// Find the monitor under the cursor as a logical rect, plus the logical
+/// cursor position.
+pub fn cursor_screen(app: &AppHandle) -> Option<(Rect, Option<Point>)> {
+    let cursor = app.cursor_position().ok();
+    let monitor = cursor
+        .and_then(|c| app.monitor_from_point(c.x, c.y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten())?;
+    let scale = monitor.scale_factor();
+    let pos = monitor.position().to_logical::<f64>(scale);
+    let size = monitor.size().to_logical::<f64>(scale);
+    let screen = Rect {
+        x: pos.x,
+        y: pos.y,
+        w: size.width,
+        h: size.height,
+    };
+    let cur = cursor.map(|c| (c.x / scale, c.y / scale));
+    Some((screen, cur))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: Rect = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 1440.0,
+        h: 900.0,
+    };
+
+    #[test]
+    fn card_is_top_centre() {
+        let r = card_rect(SCREEN, 420.0, 140.0, Some((10.0, 800.0)));
+        assert_eq!(
+            r,
+            Rect {
+                x: 510.0,
+                y: 36.0,
+                w: 420.0,
+                h: 140.0
+            }
+        );
+    }
+
+    #[test]
+    fn card_moves_out_from_under_the_cursor() {
+        let r = card_rect(SCREEN, 420.0, 140.0, Some((700.0, 100.0)));
+        assert!(!r.contains(700.0, 100.0));
+        assert!(r.y > 100.0);
+    }
+
+    #[test]
+    fn card_stays_on_screen_when_cursor_is_low() {
+        // A tall stack with the cursor in the guard zone near the bottom.
+        let r = card_rect(SCREEN, 420.0, 700.0, Some((700.0, 760.0)));
+        assert!(!r.contains(700.0, 760.0));
+        assert!(r.y >= 0.0);
+    }
+
+    #[test]
+    fn second_monitor_offsets() {
+        let right = Rect {
+            x: 1440.0,
+            y: -200.0,
+            w: 1920.0,
+            h: 1080.0,
+        };
+        let r = card_rect(right, 420.0, 140.0, None);
+        assert_eq!(r.x, 1440.0 + 750.0);
+        assert_eq!(r.y, -164.0);
+    }
+}

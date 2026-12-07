@@ -1,0 +1,404 @@
+//! Commands the web views call, plus helpers shared with the tray and hotkeys.
+
+use crate::app::{self, now, AppState, CardItem, Conn};
+use crate::platform::PICKER;
+use crate::protocol::{Answer, PokeKind};
+use crate::roster::PersonView;
+use crate::settings::{
+    self, normalize_server_url, slugify, unique_slug, OfficeConfig, Pinned, SnoozeChoice,
+};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_autostart::ManagerExt as _;
+
+/// Biggest avatar data URL we accept: it must fit in one ntfy message (4 KB).
+pub const MAX_AVATAR_CHARS: usize = 3000;
+
+#[derive(Serialize)]
+pub struct Me {
+    name: String,
+    slug: String,
+    avatar: Option<String>,
+    snoozed_until: Option<i64>,
+}
+
+#[derive(Serialize)]
+pub struct StateView {
+    configured: bool,
+    me: Me,
+    conn: Conn,
+    people: Vec<PersonView>,
+    server_url: String,
+    has_token: bool,
+    pinned: Vec<Pinned>,
+    picker_hotkey: String,
+    launch_at_login: bool,
+    sound: bool,
+    version: String,
+}
+
+#[tauri::command]
+pub fn get_state(st: State<'_, AppState>) -> StateView {
+    let s = st.settings();
+    let t = now();
+    StateView {
+        configured: s.is_configured(),
+        me: Me {
+            name: s.name.clone(),
+            slug: s.slug.clone(),
+            avatar: s.avatar.clone(),
+            snoozed_until: s.snoozed_until.filter(|u| *u > t),
+        },
+        conn: st.conn.lock().unwrap().clone(),
+        people: st.people(),
+        server_url: s.server_url.clone(),
+        has_token: !s.token.is_empty(),
+        pinned: s.pinned.clone(),
+        picker_hotkey: s.picker_hotkey.clone(),
+        launch_at_login: s.launch_at_login,
+        sound: s.sound,
+        version: env!("CARGO_PKG_VERSION").into(),
+    }
+}
+
+#[tauri::command]
+pub async fn poke(
+    app: AppHandle,
+    slug: String,
+    kind: PokeKind,
+    note: Option<String>,
+) -> Result<String, String> {
+    app::send_poke(&app, &slug, kind, note).await
+}
+
+/// Poke from the tray or a hotkey, where there is no window to show the result.
+pub fn poke_and_toast(app: &AppHandle, slug: String, kind: PokeKind, note: Option<String>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let msg = match app::send_poke(&app, &slug, kind, note).await {
+            Ok(name) => match kind {
+                PokeKind::Attention => format!("👀 Poked {name}"),
+                PokeKind::ComeHere => format!("🙋 Asked {name} to come over"),
+            },
+            Err(e) => format!("⚠️ {e}"),
+        };
+        crate::toast::show(&app, &msg);
+    });
+}
+
+#[derive(Serialize)]
+pub struct CardsView {
+    cards: Vec<CardItem>,
+    sound: bool,
+}
+
+#[tauri::command]
+pub fn get_cards(st: State<'_, AppState>) -> CardsView {
+    CardsView {
+        cards: st.cards.lock().unwrap().clone(),
+        sound: st.settings.lock().unwrap().sound,
+    }
+}
+
+/// The receiver answers a card (or it was dismissed with Esc: `seen`).
+#[tauri::command]
+pub async fn answer(app: AppHandle, poke_id: String, answer: Answer) -> Result<(), String> {
+    let from = {
+        let st = app.state::<AppState>();
+        let cards = st.cards.lock().unwrap();
+        cards
+            .iter()
+            .find(|c| c.poke_id == poke_id)
+            .map(|c| c.from.clone())
+    };
+    app::remove_card(&app, &poke_id);
+    match from {
+        Some(from) if !from.is_empty() => {
+            app::send_reply(&app, &poke_id, &from, answer, None).await
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Attention card timed out or was closed without a reply.
+#[tauri::command]
+pub fn dismiss_card(app: AppHandle, poke_id: String) {
+    app::remove_card(&app, &poke_id);
+}
+
+#[tauri::command]
+pub fn get_toasts(t: State<'_, crate::toast::Toasts>) -> Vec<crate::toast::ToastItem> {
+    t.0.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub fn dismiss_toast(app: AppHandle, id: u64) {
+    crate::toast::dismiss(&app, id);
+}
+
+#[tauri::command]
+pub fn toggle_favourite(app: AppHandle, slug: String) -> bool {
+    let st = app.state::<AppState>();
+    let on = st.settings.lock().unwrap().toggle_favourite(&slug);
+    st.save_settings();
+    let _ = app.emit("state-changed", ());
+    on
+}
+
+#[tauri::command]
+pub fn hide_picker(app: AppHandle) {
+    app::hide_picker(&app);
+}
+
+#[tauri::command]
+pub fn open_settings(app: AppHandle) {
+    app::hide_picker(&app);
+    open_settings_window(&app);
+}
+
+pub fn open_settings_window(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+        .title("Office Poke settings")
+        .inner_size(520.0, 720.0)
+        .min_inner_size(420.0, 480.0)
+        .center()
+        .focused(true)
+        .build();
+}
+
+#[tauri::command]
+pub fn set_snooze(app: AppHandle, choice: SnoozeChoice) {
+    apply_snooze(&app, choice);
+}
+
+pub fn apply_snooze(app: &AppHandle, choice: SnoozeChoice) {
+    let st = app.state::<AppState>();
+    let until = settings::snooze_until(choice, chrono::Local::now());
+    st.settings.lock().unwrap().snoozed_until = until;
+    st.save_settings();
+    crate::tray::rebuild(app);
+    let _ = app.emit("state-changed", ());
+    let app2 = app.clone();
+    tauri::async_runtime::spawn(async move {
+        app::announce(&app2, false).await;
+        // Tell everyone again when the snooze runs out.
+        if let Some(u) = until {
+            let wait = (u - now()).max(0) as u64 + 2;
+            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+            let still = app2
+                .state::<AppState>()
+                .settings
+                .lock()
+                .unwrap()
+                .snoozed_until
+                == Some(u);
+            if still {
+                app2.state::<AppState>()
+                    .settings
+                    .lock()
+                    .unwrap()
+                    .snoozed_until = None;
+                app2.state::<AppState>().save_settings();
+                crate::tray::rebuild(&app2);
+                let _ = app2.emit("state-changed", ());
+                app::announce(&app2, false).await;
+            }
+        }
+    });
+}
+
+#[derive(Deserialize)]
+pub struct SettingsInput {
+    server_url: String,
+    /// Empty keeps the current token.
+    token: String,
+    name: String,
+    avatar: Option<String>,
+    pinned: Vec<Pinned>,
+    picker_hotkey: String,
+    launch_at_login: bool,
+    sound: bool,
+}
+
+#[derive(Serialize)]
+pub struct SaveResult {
+    slug: String,
+    hotkey_problems: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn save_settings(app: AppHandle, input: SettingsInput) -> Result<SaveResult, String> {
+    let st = app.state::<AppState>();
+    let old = st.settings();
+    let mut new = old.clone();
+
+    new.server_url = normalize_server_url(&input.server_url)?;
+    if !input.token.trim().is_empty() {
+        new.token = input.token.trim().to_string();
+    }
+    if new.token.is_empty() {
+        return Err("Enter the office token (or import the config file)".into());
+    }
+    let name = input.name.trim();
+    if name.is_empty() {
+        return Err("Enter your name".into());
+    }
+    new.name = crate::protocol::clip(name, 60);
+    if let Some(a) = &input.avatar {
+        if !a.starts_with("data:image/") || a.len() > MAX_AVATAR_CHARS {
+            return Err("That photo is too large; pick another or use initials".into());
+        }
+    }
+    new.avatar = input.avatar;
+    new.pinned = input
+        .pinned
+        .into_iter()
+        .filter(|p| !p.slug.is_empty())
+        .map(|p| Pinned {
+            slug: p.slug,
+            hotkey: p.hotkey.filter(|h| !h.trim().is_empty()),
+        })
+        .take(settings::MAX_PINNED)
+        .collect();
+    new.picker_hotkey = input.picker_hotkey.trim().to_string();
+    new.launch_at_login = input.launch_at_login;
+    new.sound = input.sound;
+    crate::hotkeys::plan(&new)?;
+
+    let connection_changed = new.server_url != old.server_url || new.token != old.token;
+    if connection_changed {
+        // The roster belongs to the server; start over.
+        *st.roster.lock().unwrap() = Default::default();
+    }
+    *st.settings.lock().unwrap() = new.clone();
+
+    if new.slug.is_empty() {
+        // Pick a free address against the roster we can see right now.
+        app::refresh_roster(&app).await;
+        let base = slugify(&new.name, &new.install_id);
+        let slug = {
+            let r = st.roster.lock().unwrap();
+            unique_slug(&base, |s| r.slug_taken(s, &new.install_id))
+        };
+        st.settings.lock().unwrap().slug = slug;
+    }
+    st.save_settings();
+
+    let hotkey_problems = crate::hotkeys::apply(&app);
+    apply_autostart(&app, new.launch_at_login);
+    crate::tray::rebuild(&app);
+
+    let slug = st.settings.lock().unwrap().slug.clone();
+    if connection_changed || old.slug != slug || !old.is_configured() {
+        app::restart_connection(&app);
+    } else {
+        let app2 = app.clone();
+        tauri::async_runtime::spawn(async move { app::announce(&app2, true).await });
+    }
+    let _ = app.emit("state-changed", ());
+    Ok(SaveResult {
+        slug,
+        hotkey_problems,
+    })
+}
+
+pub fn apply_autostart(app: &AppHandle, on: bool) {
+    let al = app.autolaunch();
+    let res = if on { al.enable() } else { al.disable() };
+    if let Err(e) = res {
+        eprintln!("office-poke: launch at login: {e}");
+    }
+}
+
+/// Read the hand-out config file (contents passed from the settings page).
+#[tauri::command]
+pub fn parse_office_config(json: String) -> Result<(String, String), String> {
+    let c = OfficeConfig::parse(&json)?;
+    Ok((c.server_url, c.token))
+}
+
+/// Check that the server and token work before saving.
+#[tauri::command]
+pub async fn test_connection(
+    app: AppHandle,
+    server_url: String,
+    token: String,
+) -> Result<String, String> {
+    let st = app.state::<AppState>();
+    let url = normalize_server_url(&server_url)?;
+    let token = if token.trim().is_empty() {
+        st.settings().token
+    } else {
+        token.trim().to_string()
+    };
+    if token.is_empty() {
+        return Err("No token yet".into());
+    }
+    let ntfy = crate::ntfy::Ntfy::new(st.http.clone(), &url, &token);
+    let events = ntfy
+        .poll(crate::protocol::ROSTER_TOPIC, "all")
+        .await
+        .map_err(|e| e.to_string())?;
+    let people: std::collections::HashSet<_> = events
+        .iter()
+        .filter_map(|e| match crate::protocol::classify(e, "") {
+            Some(crate::protocol::Incoming::Hello(h, _)) => Some(h.slug),
+            _ => None,
+        })
+        .collect();
+    Ok(format!(
+        "Connected. {} colleague(s) on the roster.",
+        people.len()
+    ))
+}
+
+#[tauri::command]
+pub async fn check_updates(app: AppHandle) {
+    crate::updates::check(&app, true).await;
+}
+
+/// On first launch, pick up an `office-poke.json` handed out next to the
+/// installer (home or Downloads folder).
+pub fn import_handout_config(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    if st.settings.lock().unwrap().has_connection() {
+        return;
+    }
+    let dirs = [
+        app.path().home_dir().ok(),
+        app.path().download_dir().ok(),
+        app.path().desktop_dir().ok(),
+    ];
+    for dir in dirs.into_iter().flatten() {
+        let path = dir.join(settings::OFFICE_CONFIG_FILE);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        match OfficeConfig::parse(&text) {
+            Ok(c) => {
+                let mut s = st.settings.lock().unwrap();
+                s.server_url = c.server_url;
+                s.token = c.token;
+                drop(s);
+                st.save_settings();
+                eprintln!("office-poke: imported {}", path.display());
+                return;
+            }
+            Err(e) => eprintln!("office-poke: ignoring {}: {e}", path.display()),
+        }
+    }
+}
+
+/// The picker window gets hidden when it loses focus.
+pub fn on_picker_blur(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(PICKER) {
+        if w.is_visible().unwrap_or(false) {
+            app::hide_picker(app);
+        }
+    }
+}

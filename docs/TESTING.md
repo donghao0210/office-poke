@@ -1,0 +1,80 @@
+# Testing
+
+## Automated (any OS)
+
+```sh
+npm test                                   # Rust unit tests
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets
+OFFICE_POKE_TEST_SERVER=http://127.0.0.1:18080 OFFICE_POKE_TEST_TOKEN=tk_... \
+  cargo test --manifest-path src-tauri/Cargo.toml --test ntfy_live   # needs a server
+```
+
+The unit tests cover the wire format, slugs, settings, snooze times, the roster
+(ordering, avatars, pruning, slug ownership), the rate limits, hotkey planning,
+card placement and the ntfy line/backoff helpers.
+
+## Manual checklist
+
+Use two machines (or one machine plus `curl`, see docs/PROTOCOL.md) signed in
+as two different people against the same server. ✅ = checked on Linux
+(Xvfb, dev build) while building v1; everything else needs a real Mac and a
+real Windows PC.
+
+### Setup and roster
+- [ ] ✅ First launch opens Settings; an `office-poke.json` in the home folder is imported automatically.
+- [ ] ✅ Saving a name that another install already uses gives a `-2` address.
+- [ ] Import office config file… button reads a file and fills server and token.
+- [ ] Test connection shows "Connected. N colleague(s)…"; a wrong token shows "The office token was rejected".
+- [ ] A colleague appears in the list within a few seconds of their first launch; their photo shows.
+- [ ] Changing name or photo updates on the other machine without a restart.
+- [ ] Launch at login: log out and back in; Office Poke is in the tray / menu bar.
+
+### Sending
+- [ ] Tray / menu-bar click opens the list; clicking a name sends Attention, the 🙋 Come here button sends Come here.
+- [ ] ✅ `Alt+Shift+P` (⌥⇧P) opens the picker over any app; typing filters; Enter sends Attention; Shift+Enter sends Come here; the footer highlights the type while Shift is held.
+- [ ] macOS: the picker opens over a full-screen app and takes typing; Esc or clicking elsewhere hides it.
+- [ ] Pinned people show in the tray menu; a pinned hotkey sends Attention, Shift + that hotkey sends Come here; a toast confirms.
+- [ ] ✅ The note arrives on the card.
+- [ ] ✅ The 3rd Come here (or 4th Attention) to the same person within the window is refused with "Easy! You can poke … again in Ns".
+- [ ] Favourites (☆) move to the top; recent people come next.
+
+### Receiving: Attention
+- [ ] ✅ A card appears top-centre with a soft edge glow; it hides by itself after about 15 s.
+- [ ] ✅ 👍 Listening sends a reply; the caller sees "👍 … is listening".
+- [ ] While typing in another app (an editor, a chat box), a poke arrives: **the typing keeps going into that app**. No keystroke is lost or lands in the card.
+- [ ] While dragging or clicking in another app, a poke arrives: the click is not stolen. Clicking right where the card appears within 0.6 s does nothing.
+- [ ] With the mouse resting where the card would appear, the card shows lower down instead.
+- [ ] The edge glow is click-through: clicks and scrolling under it reach the app beneath.
+- [ ] Esc dismisses the card only after you click the card (macOS). On Windows the card can't take focus, so use the × or a button.
+
+### Receiving: Come here
+- [ ] ✅ The card stays until answered, with a stronger edge pulse every few seconds.
+- [ ] ✅ Coming! / 2 min / Can't now reach the caller as a toast.
+- [ ] ✅ No answer within 60 s: the caller sees "⌛ No answer yet from …".
+- [ ] Several pokes stack (up to 3); a newer poke from the same person replaces their older one.
+
+### Above everything (the important platform checks)
+Do each of these on **macOS** and on **Windows**, for both poke types:
+- [ ] Above a normal maximised window, without taking focus (the title bar of the app you're in stays active).
+- [ ] macOS: above a **full-screen app in its own Space** (e.g. Safari or VS Code in full screen), and the Space doesn't switch.
+- [ ] macOS: above a **Keynote or PowerPoint presentation** that is playing.
+- [ ] Windows: above a **PowerPoint slide show** and a full-screen (F11) browser.
+- [ ] Windows: above a borderless full-screen game or video player. (Exclusive full-screen games can't show any overlay; that's expected.)
+- [ ] macOS with **Focus / Do Not Disturb** on, and Windows with **Focus Assist / Do not disturb** on: the card still shows.
+- [ ] Multiple monitors: the card and glow appear on the monitor with the mouse.
+
+### Snooze
+- [ ] ✅ Don't poke me → 30 min: colleagues' lists show "busy until HH:MM"; a poke to you gets an automatic "🔕 … is busy until HH:MM" reply and no card.
+- [ ] Resume (or the end of the snooze) shows you as available again.
+
+### Sound
+- [ ] Off by default. When on, Attention plays one short tone and Come here two; nothing plays when off.
+
+### Connection
+- [ ] Turn Wi-Fi off for a minute and on again: the picker shows "Connecting…" then the green dot; pokes work again without a restart.
+- [ ] Rotate the token (server README) and import the new config: everything works; the old token is rejected.
+
+### Updates and install
+- [ ] macOS: the .dmg installs on Apple Silicon and on Intel; the first-launch steps in the README work.
+- [ ] Windows: the installer runs without admin; SmartScreen "More info → Run anyway" works.
+- [ ] With a newer release published, Tray → Check for updates downloads, installs and restarts.
