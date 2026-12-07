@@ -1,0 +1,129 @@
+// Colleague picker: tray click and the global hotkey.
+// Enter = Attention, Shift+Enter = Come here. Click a name = Attention,
+// the small "Come here" button = Come here.
+const q = document.getElementById("q");
+const list = document.getElementById("list");
+const note = document.getElementById("note");
+const msg = document.getElementById("msg");
+const meEl = document.getElementById("me");
+let state = null;
+let shown = [];
+let sel = 0;
+let shift = false;
+let busy = false;
+
+if (!isMac) document.getElementById("shift-key").textContent = "Shift+↩";
+
+function setShift(on) {
+  shift = on;
+  document.getElementById("k-att").classList.toggle("active", !on);
+  document.getElementById("k-come").classList.toggle("active", on);
+}
+
+async function refresh() {
+  state = await invoke("get_state");
+  renderMe();
+  render();
+}
+
+function renderMe() {
+  meEl.replaceChildren();
+  const c = state.conn.state;
+  const dot = el("span", { class: "dot " + (c === "connected" ? "on" : c === "error" ? "err" : "") });
+  let text;
+  if (!state.configured) text = "Not set up yet";
+  else if (c === "error") text = state.conn.message;
+  else if (c === "connecting") text = "Connecting…";
+  else if (state.me.snoozed_until) text = `${state.me.name} · 🔕 until ${hm(state.me.snoozed_until)}`;
+  else text = state.me.name;
+  meEl.append(dot, el("span", { class: "muted" }, text));
+}
+
+function filtered() {
+  const term = q.value.trim().toLowerCase();
+  if (!term) return state.people;
+  return state.people.filter((p) => p.name.toLowerCase().includes(term) || p.slug.includes(term));
+}
+
+function render() {
+  shown = filtered();
+  if (sel >= shown.length) sel = Math.max(0, shown.length - 1);
+  list.replaceChildren();
+  if (!state.configured) {
+    list.append(el("div", { class: "empty" },
+      el("p", {}, "Office Poke isn't set up yet."),
+      el("button", { class: "primary", onclick: () => invoke("open_settings") }, "Set up")));
+    return;
+  }
+  if (shown.length === 0) {
+    list.append(el("div", { class: "empty muted" },
+      state.people.length ? "Nobody matches." : "Nobody else is on Office Poke yet. Colleagues appear here once they open the app."));
+    return;
+  }
+  shown.forEach((p, i) => {
+    const row = el("li", {
+      class: i === sel ? "sel" : "",
+      onmouseenter: () => { sel = i; highlight(); },
+      onclick: (e) => { if (!e.target.closest("button")) send(p, e.shiftKey ? "come_here" : "attention"); },
+    },
+      avatar(p, 30),
+      el("span", { class: "name" }, p.name),
+      p.busy_until ? el("span", { class: "badge", title: "Snoozed" }, `busy until ${hm(p.busy_until)}`) : null,
+      el("button", { class: "come-btn", title: "Ask them to come over", onclick: () => send(p, "come_here") }, "🙋 Come here"),
+      el("button", {
+        class: "star" + (p.favourite ? " on" : ""),
+        title: p.favourite ? "Unfavourite" : "Favourite",
+        onclick: async () => { await invoke("toggle_favourite", { slug: p.slug }); refresh(); },
+      }, p.favourite ? "★" : "☆"),
+    );
+    list.append(row);
+  });
+}
+
+function highlight() {
+  [...list.children].forEach((li, i) => li.classList.toggle("sel", i === sel));
+  const cur = list.children[sel];
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+}
+
+async function send(person, kind) {
+  if (busy || !person) return;
+  busy = true;
+  msg.className = "muted";
+  msg.textContent = "Sending…";
+  try {
+    const name = await invoke("poke", { slug: person.slug, kind, note: note.value || null });
+    msg.className = "ok";
+    msg.textContent = kind === "come_here" ? `🙋 Asked ${name} to come over` : `👀 Poked ${name}`;
+    setTimeout(() => invoke("hide_picker"), 700);
+  } catch (e) {
+    msg.className = "error";
+    msg.textContent = String(e);
+  } finally {
+    busy = false;
+  }
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Shift") setShift(true);
+  if (e.key === "Escape") { e.preventDefault(); invoke("hide_picker"); return; }
+  if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, shown.length - 1); highlight(); }
+  if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); highlight(); }
+  if (e.key === "Enter") { e.preventDefault(); send(shown[sel], e.shiftKey ? "come_here" : "attention"); }
+});
+document.addEventListener("keyup", (e) => { if (e.key === "Shift") setShift(false); });
+window.addEventListener("blur", () => setShift(false));
+q.addEventListener("input", () => { sel = 0; render(); });
+document.getElementById("gear").addEventListener("click", () => invoke("open_settings"));
+
+listen("picker-shown", async () => {
+  q.value = "";
+  note.value = "";
+  msg.textContent = "";
+  sel = 0;
+  setShift(false);
+  await refresh();
+  q.focus();
+});
+listen("state-changed", refresh);
+refresh().then(() => q.focus());

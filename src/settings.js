@@ -1,0 +1,184 @@
+// Settings and first-run setup.
+const $ = (id) => document.getElementById(id);
+let state = null;
+let avatarData = null;
+const MAX_AVATAR_CHARS = 3000;
+
+function setMsg(node, text, cls = "") { node.className = (node.className.includes("hint") ? "hint " : "") + cls; node.textContent = text; }
+
+async function load() {
+  state = await invoke("get_state");
+  $("welcome").hidden = state.configured;
+  $("name").value = state.me.name;
+  $("slug-hint").textContent = state.me.slug
+    ? `Your poke address: poke-${state.me.slug}`
+    : "Your poke address is made from your name when you save.";
+  avatarData = state.me.avatar;
+  renderAvatar();
+  $("server").value = state.server_url;
+  $("token").value = "";
+  $("token-hint").textContent = state.has_token ? "A token is saved. Leave blank to keep it." : "";
+  $("picker-hotkey").value = state.picker_hotkey;
+  $("autostart").checked = state.launch_at_login;
+  $("sound").checked = state.sound;
+  $("version").textContent = `Version ${state.version}`;
+  renderSnooze();
+  renderPins();
+}
+
+function renderSnooze() {
+  $("snooze-hint").textContent = state.me.snoozed_until
+    ? `🔕 Snoozed until ${hm(state.me.snoozed_until)}. Colleagues see you as busy.`
+    : "You're available.";
+}
+
+function renderAvatar() {
+  $("avatar-preview").replaceChildren(avatar({ avatar: avatarData, slug: state.me.slug || $("name").value, name: $("name").value }, 44));
+}
+
+function renderPins() {
+  const box = $("pins");
+  box.replaceChildren();
+  for (let i = 0; i < 3; i++) {
+    const pin = state.pinned[i] || { slug: "", hotkey: null };
+    const select = el("select", { "data-pin": i },
+      el("option", { value: "" }, "— nobody —"),
+      ...state.people.map((p) => el("option", { value: p.slug, selected: p.slug === pin.slug }, p.name)));
+    if (pin.slug && !state.people.some((p) => p.slug === pin.slug)) {
+      select.append(el("option", { value: pin.slug, selected: true }, pin.slug));
+    }
+    const hk = el("input", { class: "hotkey", type: "text", readonly: true, "data-pin-hotkey": i, placeholder: "no hotkey" });
+    hk.value = pin.hotkey || "";
+    captureHotkey(hk);
+    box.append(el("div", { class: "row pin" }, select, hk));
+  }
+}
+
+function captureHotkey(input) {
+  input.addEventListener("keydown", (e) => {
+    e.preventDefault();
+    if (e.key === "Backspace" || e.key === "Delete") { input.value = ""; return; }
+    if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
+    const parts = [];
+    if (e.ctrlKey) parts.push("Control");
+    if (e.altKey) parts.push("Alt");
+    if (e.shiftKey) parts.push("Shift");
+    if (e.metaKey) parts.push("Super");
+    if (!parts.length) return; // a bare key would fire while typing anywhere
+    const key = e.code.replace(/^Key/, "").replace(/^Digit/, "");
+    input.value = [...parts, key].join("+");
+  });
+}
+captureHotkey($("picker-hotkey"));
+
+$("name").addEventListener("input", renderAvatar);
+$("pick-photo").addEventListener("click", () => $("photo-file").click());
+$("clear-photo").addEventListener("click", () => { avatarData = null; renderAvatar(); });
+$("photo-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    avatarData = await shrinkPhoto(file);
+    renderAvatar();
+  } catch (err) {
+    setMsg($("save-msg"), String(err), "error");
+  }
+  e.target.value = "";
+});
+
+// Centre-crop to a small square JPEG that fits one ntfy message.
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      for (const size of [72, 64, 56, 48]) {
+        const c = document.createElement("canvas");
+        c.width = c.height = size;
+        c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        for (const q of [0.8, 0.7, 0.6, 0.5, 0.4]) {
+          const url = c.toDataURL("image/jpeg", q);
+          if (url.length <= MAX_AVATAR_CHARS) { resolve(url); return; }
+        }
+      }
+      reject(new Error("Couldn't shrink that photo; try another one"));
+    };
+    img.onerror = () => reject(new Error("That file isn't an image"));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+$("import").addEventListener("click", () => $("config-file").click());
+$("config-file").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const [server, token] = await invoke("parse_office_config", { json: await file.text() });
+    $("server").value = server;
+    $("token").value = token;
+    setMsg($("test-msg"), "Config imported. Save to use it.", "ok");
+  } catch (err) {
+    setMsg($("test-msg"), String(err), "error");
+  }
+  e.target.value = "";
+});
+
+$("test").addEventListener("click", async () => {
+  setMsg($("test-msg"), "Testing…");
+  try {
+    setMsg($("test-msg"), await invoke("test_connection", { serverUrl: $("server").value, token: $("token").value }), "ok");
+  } catch (err) {
+    setMsg($("test-msg"), String(err), "error");
+  }
+});
+
+document.querySelectorAll("[data-snooze]").forEach((b) =>
+  b.addEventListener("click", async () => {
+    await invoke("set_snooze", { choice: b.dataset.snooze });
+    state = await invoke("get_state");
+    renderSnooze();
+  }));
+
+$("update").addEventListener("click", () => invoke("check_updates"));
+$("close").addEventListener("click", () => window.close());
+
+$("save").addEventListener("click", async () => {
+  const pinned = [];
+  for (let i = 0; i < 3; i++) {
+    const slug = document.querySelector(`[data-pin="${i}"]`).value;
+    const hotkey = document.querySelector(`[data-pin-hotkey="${i}"]`).value || null;
+    if (slug) pinned.push({ slug, hotkey });
+  }
+  const input = {
+    server_url: $("server").value,
+    token: $("token").value,
+    name: $("name").value,
+    avatar: avatarData,
+    pinned,
+    picker_hotkey: $("picker-hotkey").value,
+    launch_at_login: $("autostart").checked,
+    sound: $("sound").checked,
+  };
+  $("save").disabled = true;
+  setMsg($("save-msg"), "Saving…", "muted");
+  try {
+    const res = await invoke("save_settings", { input });
+    const extra = res.hotkey_problems.length ? ` Hotkey not available: ${res.hotkey_problems.join(", ")}` : "";
+    setMsg($("save-msg"), `Saved. Your address is poke-${res.slug}.${extra}`, extra ? "error" : "ok");
+    await load();
+  } catch (err) {
+    setMsg($("save-msg"), String(err), "error");
+  } finally {
+    $("save").disabled = false;
+  }
+});
+
+listen("state-changed", async () => {
+  // Keep the people list fresh without clobbering what's being edited.
+  const fresh = await invoke("get_state");
+  state.people = fresh.people;
+  state.me.snoozed_until = fresh.me.snoozed_until;
+  renderSnooze();
+});
+
+load();

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Office Poke</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body { padding: 10px; }
+    .panel {
+      height: calc(100vh - 20px);
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+    header .me { flex: 1; min-width: 0; font-size: 12px; }
+    header button { padding: 3px 8px; font-size: 12px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; background: var(--muted); }
+    .dot.on { background: var(--ok); }
+    .dot.err { background: var(--come); }
+    .search { padding: 4px 12px 8px; }
+    ul { list-style: none; margin: 0; padding: 0 6px; overflow-y: auto; flex: 1; }
+    li {
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 8px; border-radius: 9px; cursor: pointer;
+    }
+    li.sel { background: var(--bg-2); outline: 1px solid var(--line); }
+    li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    li .star, li .come-btn {
+      border: none; background: transparent; padding: 2px 6px; font-size: 15px; opacity: 0.35;
+    }
+    li .star.on { opacity: 1; color: var(--accent); }
+    li:hover .star, li.sel .star { opacity: 0.8; }
+    li .come-btn { font-size: 12px; opacity: 0; border: 1px solid var(--line); border-radius: 6px; }
+    li:hover .come-btn, li.sel .come-btn { opacity: 1; }
+    li .come-btn:hover { background: var(--come); color: #fff; border-color: var(--come); }
+    .empty { padding: 24px 16px; text-align: center; }
+    .note { padding: 8px 12px 0; }
+    footer {
+      display: flex; gap: 14px; align-items: center; justify-content: space-between;
+      padding: 8px 12px 10px; font-size: 12px; border-top: 1px solid var(--line); margin-top: 8px;
+    }
+    .kind { opacity: 0.45; transition: opacity 0.1s; white-space: nowrap; }
+    .kind.active { opacity: 1; font-weight: 650; }
+    .kind.come.active { color: var(--come); }
+    kbd { font: inherit; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-2); }
+    #msg { min-height: 18px; padding: 0 12px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="panel">
+    <header>
+      <div class="me" id="me"></div>
+      <button id="gear" title="Settings">⚙︎</button>
+    </header>
+    <div class="search"><input id="q" type="text" placeholder="Poke who? Type to filter" autocomplete="off" spellcheck="false" /></div>
+    <ul id="list"></ul>
+    <div class="note"><input id="note" type="text" maxlength="140" placeholder="Optional note (Tab)" autocomplete="off" /></div>
+    <div id="msg"></div>
+    <footer>
+      <span class="kind attention active" id="k-att"><kbd>↩</kbd> 👀 Attention</span>
+      <span class="kind come" id="k-come"><kbd id="shift-key">⇧↩</kbd> 🙋 Come here</span>
+    </footer>
+  </div>
+  <script src="common.js"></script>
+  <script src="picker.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Office Poke windows: app commands and events only.",
+  "windows": ["picker", "card", "edge", "toast", "settings"],
+  "permissions": ["core:default"]
+}
