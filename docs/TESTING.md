@@ -73,6 +73,9 @@ Do each of these on **macOS** and on **Windows**, for both poke types:
 - [ ] ✅ Settings → Leave Office Poke (click twice): you disappear from the other machine's list; saving a name rejoins.
 
 ### Windows stability (0.2.2)
+- [ ] Settings → **Close**, then open Settings again (⚙ and tray → Settings…), several times: it always comes back fully drawn, never as a blank white window. (Before 0.2.2 the Close button left a dead blank window that later hung the app.)
+- [ ] Settings → **Leave Office Poke**, then tray → **Quit**: the app exits cleanly (no "Not Responding", nothing left in Task Manager).
+- [ ] Tray → **Check for updates** with a newer release published, while Settings is open: the windows close, the installer runs, and the new version starts; no hung Office Poke is left in Task Manager.
 - [ ] Picker ⚙ (and "Set up") opens Settings; tray menu → Settings… opens Settings. Both render, and the app stays responsive. (0.2.1 froze here on Windows.)
 - [ ] `%LOCALAPPDATA%\io.github.donghao0210.officepoke\logs\office-poke.log` exists. Its first line shows the version and the WebView2 version, and it contains no `tk_` token.
 - [ ] Starting Office Poke a second time doesn't start a second copy (the first one shows its list).
