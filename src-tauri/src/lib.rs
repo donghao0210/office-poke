@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod commands;
+pub mod diag;
 pub mod fit;
 pub mod hotkeys;
 pub mod ntfy;
@@ -23,8 +24,10 @@ pub fn run() {
     let builder = tauri::Builder::default()
         // Must be first: a second launch just opens the picker of the first.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            log::info!("second launch: showing the running instance");
             app::show_picker(app, app::PickerAnchor::Tray(None));
         }))
+        .plugin(diag::log_plugin())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -55,6 +58,7 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            diag::page_ready,
             commands::set_hidden,
             commands::leave_office_poke,
             fit::fit_content,
@@ -81,7 +85,9 @@ pub fn run() {
             app.manage(AppState::new(config_dir));
             app.manage(toast::Toasts::default());
             let handle = app.handle().clone();
+            diag::log_startup(&handle);
 
+            diag::expect_page(&handle, platform::PICKER);
             create_windows(&handle)?;
             commands::import_handout_config(&handle);
             tray::create(&handle)?;

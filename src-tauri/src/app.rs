@@ -118,14 +118,14 @@ impl AppState {
     pub fn save_settings(&self) {
         let s = self.settings.lock().unwrap();
         if let Err(e) = s.save(&self.settings_path) {
-            eprintln!("office-poke: saving settings failed: {e}");
+            log::warn!("saving settings failed: {e}");
         }
     }
 
     fn save_roster(&self) {
         let r = self.roster.lock().unwrap();
         if let Err(e) = r.save(&self.roster_path) {
-            eprintln!("office-poke: saving roster failed: {e}");
+            log::warn!("saving roster failed: {e}");
         }
     }
 
@@ -233,7 +233,7 @@ pub async fn refresh_roster(app: &AppHandle) {
             let _ = app.emit("state-changed", ());
             crate::tray::rebuild(app);
         }
-        Err(e) => eprintln!("office-poke: roster poll failed: {e}"),
+        Err(e) => log::warn!("roster poll failed: {e}"),
     }
 }
 
@@ -279,7 +279,7 @@ pub async fn announce(app: &AppHandle, full: bool) {
                 *st.last_full_hello.lock().unwrap() = t;
             }
         }
-        Err(e) => eprintln!("office-poke: announce failed: {e}"),
+        Err(e) => log::warn!("announce failed: {e}"),
     }
 }
 
@@ -330,12 +330,12 @@ async fn stream_loop(app: AppHandle, gen: u64) {
                     let chunk = match next {
                         Ok(Some(Ok(c))) => c,
                         Ok(Some(Err(e))) => {
-                            eprintln!("office-poke: stream error: {e}");
+                            log::warn!("stream error: {e}");
                             break;
                         }
                         Ok(None) => break,
                         Err(_) => {
-                            eprintln!("office-poke: stream idle, reconnecting");
+                            log::info!("stream idle, reconnecting");
                             break;
                         }
                     };
@@ -369,7 +369,7 @@ async fn stream_loop(app: AppHandle, gen: u64) {
                 attempt = attempt.max(5);
             }
             Err(e) => {
-                eprintln!("office-poke: subscribe failed: {e:?}");
+                log::warn!("subscribe failed: {e:?}");
                 set_conn(
                     &app,
                     Conn::Error {

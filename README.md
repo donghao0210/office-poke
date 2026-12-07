@@ -108,6 +108,32 @@ Office Poke needs an ntfy server with auth turned on. See
 **[server/README.md](server/README.md)**: a Docker Compose file (Coolify-friendly),
 setup steps, and how to rotate the shared token.
 
+## Troubleshooting
+
+**Log file.** Office Poke writes a log (rotated at 1 MB, three old files
+kept; it never contains the token):
+
+- Windows: `%LOCALAPPDATA%\io.github.donghao0210.officepoke\logs\office-poke.log`
+  (paste that path into the Explorer address bar)
+- macOS: `~/Library/Logs/io.github.donghao0210.officepoke/office-poke.log`
+
+Its first line for each run gives the app version, the OS and the webview
+version.
+
+**Windows: a blank white window, or "Not Responding".** Office Poke uses the
+Microsoft Edge WebView2 Runtime. If a window's page doesn't load within 15 s,
+the app logs it and shows a message with repair steps: **Settings → Apps →
+Installed apps → Microsoft Edge WebView2 Runtime → Modify → Repair**, or
+install the Evergreen Bootstrapper from
+<https://developer.microsoft.com/microsoft-edge/webview2/>. To see the
+installed WebView2 version in PowerShell:
+
+```powershell
+Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}','HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue | Select-Object pv
+```
+
+If the app is frozen, end it in Task Manager (Office Poke) and start it again.
+
 ## Security and privacy
 
 - Everyone in the office shares **one access token**. Anyone holding it can see

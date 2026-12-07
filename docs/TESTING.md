@@ -72,6 +72,11 @@ Do each of these on **macOS** and on **Windows**, for both poke types:
 - [ ] ✅ Right-click (or press and hold) → Hide from my list; Settings → Hidden people → Show again.
 - [ ] ✅ Settings → Leave Office Poke (click twice): you disappear from the other machine's list; saving a name rejoins.
 
+### Windows stability (0.2.2)
+- [ ] Picker ⚙ (and "Set up") opens Settings; tray menu → Settings… opens Settings. Both render, and the app stays responsive. (0.2.1 froze here on Windows.)
+- [ ] `%LOCALAPPDATA%\io.github.donghao0210.officepoke\logs\office-poke.log` exists. Its first line shows the version and the WebView2 version, and it contains no `tk_` token.
+- [ ] Starting Office Poke a second time doesn't start a second copy (the first one shows its list).
+
 ### Snooze
 - [ ] ✅ Don't poke me → 30 min: colleagues' lists show "busy until HH:MM"; a poke to you gets an automatic "🔕 … is busy until HH:MM" reply and no card.
 - [ ] Resume (or the end of the snooze) shows you as available again.

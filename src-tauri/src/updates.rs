@@ -58,9 +58,23 @@ pub async fn check(app: &AppHandle, interactive: bool) {
                 app,
                 &format!("⬇️ Installing Office Poke {}…", update.version),
             );
+            log::info!(
+                "installing update {} (from {})",
+                update.version,
+                env!("CARGO_PKG_VERSION")
+            );
+            // On Windows the updater starts the installer and exits this
+            // process itself; the installer relaunches the app. On macOS we
+            // restart here.
             match update.download_and_install(|_, _| {}, || {}).await {
-                Ok(()) => app.restart(),
-                Err(e) => crate::toast::show(app, &format!("⚠️ Update failed: {e}")),
+                Ok(()) => {
+                    log::info!("update installed, restarting");
+                    app.restart()
+                }
+                Err(e) => {
+                    log::error!("update failed: {e}");
+                    crate::toast::show(app, &format!("⚠️ Update failed: {e}"))
+                }
             }
         }
         Ok(Some(update)) => {
@@ -80,7 +94,7 @@ pub async fn check(app: &AppHandle, interactive: bool) {
         Err(e) if interactive => {
             crate::toast::show(app, &format!("⚠️ Can't check for updates: {e}"))
         }
-        Err(e) => eprintln!("office-poke: update check: {e}"),
+        Err(e) => log::warn!("update check: {e}"),
     }
 }
 
