@@ -22,7 +22,8 @@ impl std::fmt::Display for NtfyError {
                 write!(f, "The server is rate limiting us, try again shortly")
             }
             NtfyError::Http(code, body) => write!(f, "Server error {code}: {body}"),
-            NtfyError::Network(e) => write!(f, "Can't reach the server: {e}"),
+            // Details (often a long URL) go to the log, not the UI.
+            NtfyError::Network(_) => write!(f, "Can't reach the server"),
         }
     }
 }

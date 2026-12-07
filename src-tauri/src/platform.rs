@@ -257,6 +257,26 @@ pub fn cursor_screen(app: &AppHandle) -> Option<(Rect, Option<Point>)> {
     Some((screen, cur))
 }
 
+/// Window position for a popover anchored to a tray / menu-bar icon.
+///
+/// The window is `w`×`h` with a transparent `pad` around the visible card.
+/// The card opens just below the icon when the icon is in the top half of
+/// the screen (macOS menu bar, a top taskbar) and just above it otherwise
+/// (Windows taskbar at the bottom), centred on the icon and kept on screen.
+pub fn popover_pos(screen: Rect, icon: Rect, w: f64, h: f64, pad: f64) -> (f64, f64) {
+    let gap = 6.0;
+    let mut x = icon.x + icon.w / 2.0 - w / 2.0;
+    let mut y = if icon.y + icon.h / 2.0 < screen.y + screen.h / 2.0 {
+        icon.y + icon.h + gap - pad
+    } else {
+        icon.y - gap - h + pad
+    };
+    // Keep the visible card on screen (the padding may hang over the edge).
+    x = x.clamp(screen.x - pad + 4.0, screen.x + screen.w - w + pad - 4.0);
+    y = y.clamp(screen.y - pad, screen.y + screen.h - h + pad);
+    (x, y)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +287,35 @@ mod tests {
         w: 1440.0,
         h: 900.0,
     };
+
+    #[test]
+    fn popover_under_menu_bar_icon() {
+        // macOS: icon in the menu bar near the right edge.
+        let icon = Rect {
+            x: 1200.0,
+            y: 0.0,
+            w: 24.0,
+            h: 24.0,
+        };
+        let (x, y) = popover_pos(SCREEN, icon, 396.0, 476.0, 18.0);
+        assert_eq!(y, 24.0 + 6.0 - 18.0);
+        assert_eq!(x, 1212.0 - 198.0);
+    }
+
+    #[test]
+    fn popover_above_taskbar_icon_and_on_screen() {
+        // Windows: icon in the taskbar at the bottom-right corner.
+        let icon = Rect {
+            x: 1420.0,
+            y: 870.0,
+            w: 20.0,
+            h: 30.0,
+        };
+        let (x, y) = popover_pos(SCREEN, icon, 396.0, 476.0, 18.0);
+        assert_eq!(y, 870.0 - 6.0 - 476.0 + 18.0);
+        // Pushed left so the visible card stays on screen.
+        assert!(x + 396.0 - 18.0 <= 1440.0);
+    }
 
     #[test]
     fn card_is_top_centre() {

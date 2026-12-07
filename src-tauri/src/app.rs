@@ -352,12 +352,15 @@ async fn stream_loop(app: AppHandle, gen: u64) {
                 // Keep retrying slowly: the token may be fixed server-side.
                 attempt = attempt.max(5);
             }
-            Err(e) => set_conn(
-                &app,
-                Conn::Error {
-                    message: e.to_string(),
-                },
-            ),
+            Err(e) => {
+                eprintln!("office-poke: subscribe failed: {e:?}");
+                set_conn(
+                    &app,
+                    Conn::Error {
+                        message: e.to_string(),
+                    },
+                );
+            }
         }
         let jitter = (now() as u64).wrapping_mul(2654435761) % 1000;
         tokio::time::sleep(backoff(attempt, jitter)).await;
@@ -648,21 +651,105 @@ fn layout_card(app: &AppHandle) {
 // ---------------------------------------------------------------------------
 // Picker.
 
-pub fn show_picker(app: &AppHandle, mode: &str) {
-    if let (Some(w), Some((screen, _))) =
-        (app.get_webview_window(PICKER), platform::cursor_screen(app))
-    {
-        let (pw, ph) = (396.0, 476.0);
-        let _ = w.set_position(LogicalPosition::new(
-            screen.x + (screen.w - pw) / 2.0,
-            screen.y + (screen.h - ph) / 3.0,
-        ));
+/// Picker window size (logical). The visible card is inset by
+/// `PICKER_PAD` on every side; the rest of the window is transparent.
+pub const PICKER_W: f64 = 396.0;
+pub const PICKER_H: f64 = 476.0;
+pub const PICKER_PAD: f64 = 18.0;
+
+/// Where the picker opens from.
+pub enum PickerAnchor {
+    /// The tray / menu-bar icon: a popover under (macOS) or above (Windows
+    /// taskbar) the icon. `None` uses the last known icon position.
+    Tray(Option<tauri::Rect>),
+    /// The global hotkey: centred on the screen with the mouse.
+    Centre,
+}
+
+static LAST_TRAY_RECT: Mutex<Option<tauri::Rect>> = Mutex::new(None);
+static PICKER_HIDDEN_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+pub fn remember_tray_rect(rect: tauri::Rect) {
+    *LAST_TRAY_RECT.lock().unwrap() = Some(rect);
+}
+
+fn picker_visible(app: &AppHandle) -> bool {
+    app.get_webview_window(PICKER)
+        .and_then(|w| w.is_visible().ok())
+        .unwrap_or(false)
+}
+
+/// Tray icon click: open the popover, or close it if it is open. Clicking the
+/// icon first takes focus from the popover (which hides it), so a click that
+/// lands right after such a hide counts as "close", not "reopen".
+pub fn toggle_picker_from_tray(app: &AppHandle, rect: tauri::Rect) {
+    remember_tray_rect(rect);
+    let just_hidden = PICKER_HIDDEN_AT
+        .lock()
+        .unwrap()
+        .is_some_and(|t| t.elapsed() < Duration::from_millis(350));
+    if picker_visible(app) {
+        hide_picker(app);
+    } else if !just_hidden {
+        show_picker(app, PickerAnchor::Tray(Some(rect)));
+    }
+}
+
+pub fn show_picker(app: &AppHandle, anchor: PickerAnchor) {
+    let (mode, tray) = match anchor {
+        PickerAnchor::Tray(r) => ("tray", r.or(*LAST_TRAY_RECT.lock().unwrap())),
+        PickerAnchor::Centre => ("hotkey", None),
+    };
+    if let Some(w) = app.get_webview_window(PICKER) {
+        let pos = tray.and_then(|r| tray_popover_pos(app, r)).or_else(|| {
+            platform::cursor_screen(app).map(|(screen, _)| {
+                (
+                    screen.x + (screen.w - PICKER_W) / 2.0,
+                    screen.y + (screen.h - PICKER_H) / 3.0,
+                )
+            })
+        });
+        if let Some((x, y)) = pos {
+            let _ = w.set_position(LogicalPosition::new(x, y));
+        }
     }
     let _ = app.emit_to(PICKER, "picker-shown", mode);
     platform::show_focused(app, PICKER);
 }
 
+/// Logical window position for a popover anchored to the tray icon.
+fn tray_popover_pos(app: &AppHandle, rect: tauri::Rect) -> Option<(f64, f64)> {
+    let pos = rect.position.to_physical::<f64>(1.0);
+    let size = rect.size.to_physical::<f64>(1.0);
+    let monitor = app
+        .monitor_from_point(pos.x + size.width / 2.0, pos.y + size.height / 2.0)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())?;
+    let scale = monitor.scale_factor();
+    let mpos = monitor.position().to_logical::<f64>(scale);
+    let msize = monitor.size().to_logical::<f64>(scale);
+    let screen = platform::Rect {
+        x: mpos.x,
+        y: mpos.y,
+        w: msize.width,
+        h: msize.height,
+    };
+    let icon = platform::Rect {
+        x: pos.x / scale,
+        y: pos.y / scale,
+        w: size.width / scale,
+        h: size.height / scale,
+    };
+    Some(platform::popover_pos(
+        screen, icon, PICKER_W, PICKER_H, PICKER_PAD,
+    ))
+}
+
 pub fn hide_picker(app: &AppHandle) {
+    if picker_visible(app) {
+        *PICKER_HIDDEN_AT.lock().unwrap() = Some(std::time::Instant::now());
+    }
     platform::hide(app, PICKER);
 }
 

@@ -17,15 +17,18 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .menu(&build_menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| on_menu(app, ev.id().as_ref()))
-        .on_tray_icon_event(|tray, ev| {
-            if let TrayIconEvent::Click {
+        .on_tray_icon_event(|tray, ev| match ev {
+            TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
+                rect,
                 ..
-            } = ev
-            {
-                app::show_picker(tray.app_handle(), "tray");
-            }
+            } => app::toggle_picker_from_tray(tray.app_handle(), rect),
+            // Remember where the icon is, for "Poke someone…" in the menu.
+            TrayIconEvent::Click { rect, .. }
+            | TrayIconEvent::Enter { rect, .. }
+            | TrayIconEvent::Move { rect, .. } => app::remember_tray_rect(rect),
+            _ => {}
         })
         .build(app)?;
     Ok(())
@@ -155,7 +158,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 
 fn on_menu(app: &AppHandle, id: &str) {
     match id {
-        "open" => app::show_picker(app, "tray"),
+        "open" => app::show_picker(app, app::PickerAnchor::Tray(None)),
         "settings" => crate::commands::open_settings_window(app),
         "update" => {
             let app = app.clone();
