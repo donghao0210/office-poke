@@ -47,3 +47,31 @@ function hm(unix) {
 }
 
 const isMac = navigator.userAgent.includes("Mac");
+
+// Ask the app to size this window to what the page actually rendered.
+// `contentEl` is measured after layout; `pad` is the transparent body padding
+// around it; `count` is how many items it shows (cards, toasts). CSS pixels
+// are Tauri logical pixels, so this is right at any display scaling. The app
+// also corrects for a viewport that is smaller than the window (Windows frame
+// inset or fractional-scaling rounding).
+const fitState = { key: "", tries: 0 };
+function fitWindow(contentEl, pad, count = 0) {
+  const r = contentEl.getBoundingClientRect();
+  const w = Math.ceil(r.width + 2 * pad);
+  const h = Math.ceil(r.height + 2 * pad);
+  const key = `${w}x${h}x${count}`;
+  if (key !== fitState.key) { fitState.key = key; fitState.tries = 0; }
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const fits = vw >= w - 0.5 && vh >= h - 0.5 && vw <= w + 1.5 && vh <= h + 1.5;
+  if (fits || fitState.tries >= 3) return;
+  fitState.tries++;
+  invoke("fit_content", { width: w, height: h, count, viewportWidth: vw, viewportHeight: vh });
+}
+
+// Re-fit after the window was resized (the app's resize may reveal an inset)
+// and once web fonts are ready (text can change height).
+function autoFit(measure) {
+  let t = null;
+  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(measure, 60); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+}

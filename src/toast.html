@@ -5,9 +5,11 @@
   <title>Office Poke</title>
   <link rel="stylesheet" href="style.css" />
   <style>
-    #list { display: flex; flex-direction: column; gap: 8px; }
+    /* Window size = rendered list + this margin (TOAST_MARGIN in toast.rs). */
+    body { padding: 6px; }
+    #list { display: flex; flex-direction: column; gap: 8px; width: 340px; }
     .toast {
-      height: 76px;
+      min-height: 76px;
       display: flex; align-items: center; gap: 10px;
       padding: 12px 16px;
       background: var(--bg);

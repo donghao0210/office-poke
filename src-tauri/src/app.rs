@@ -27,6 +27,9 @@ const HEARTBEAT_EVERY: Duration = Duration::from_secs(30 * 60);
 const FULL_HELLO_EVERY_SECS: i64 = 24 * 3600;
 pub const CARD_W: f64 = 420.0;
 pub const CARD_H: f64 = 140.0;
+/// Transparent margin around the card stack inside its window (matches the
+/// body padding in card.html), so rounding never clips the card's edge.
+pub const CARD_MARGIN: f64 = 6.0;
 const MAX_CARDS: usize = 3;
 
 pub fn now() -> i64 {
@@ -128,10 +131,13 @@ impl AppState {
 
     pub fn people(&self) -> Vec<PersonView> {
         let s = self.settings.lock().unwrap();
-        self.roster
+        let mut list = self
+            .roster
             .lock()
             .unwrap()
-            .list(&s.slug, &s.favourites, &s.recent, now())
+            .list(&s.slug, &s.favourites, &s.recent, now());
+        list.retain(|p| !s.hidden.contains(&p.slug));
+        list
     }
 
     fn first_seen(&self, id: &str) -> bool {
@@ -207,8 +213,18 @@ pub async fn refresh_roster(app: &AppHandle) {
             {
                 let mut r = st.roster.lock().unwrap();
                 for ev in &events {
-                    if let Some(Incoming::Hello(h, t)) = classify(ev, &me) {
-                        r.apply(&h, t);
+                    match classify(ev, &me) {
+                        Some(Incoming::Hello(h, t)) => {
+                            r.apply(&h, t);
+                        }
+                        Some(Incoming::Bye {
+                            slug,
+                            install_id,
+                            at,
+                        }) => {
+                            r.apply_bye(&slug, &install_id, at);
+                        }
+                        _ => {}
                     }
                 }
                 r.prune(now());
@@ -371,6 +387,18 @@ async fn stream_loop(app: AppHandle, gen: u64) {
 async fn handle_incoming(app: &AppHandle, inc: Incoming) {
     let st = state(app);
     match inc {
+        Incoming::Bye {
+            slug,
+            install_id,
+            at,
+        } => {
+            let changed = st.roster.lock().unwrap().apply_bye(&slug, &install_id, at);
+            if changed {
+                st.save_roster();
+                let _ = app.emit("state-changed", ());
+                crate::tray::rebuild(app);
+            }
+        }
         Incoming::Hello(h, t) => {
             let changed = st.roster.lock().unwrap().apply(&h, t);
             if changed {
@@ -631,13 +659,18 @@ fn after_cards_changed(app: &AppHandle) {
 }
 
 /// Size and place the card and the edge on the monitor under the cursor.
-fn layout_card(app: &AppHandle) {
-    let n = state(app).cards.lock().unwrap().len().max(1) as f64;
-    let h = CARD_H * n + 12.0 * (n - 1.0);
+pub fn layout_card(app: &AppHandle) {
+    let count = state(app).cards.lock().unwrap().len().max(1);
+    let n = count as f64;
+    // Until the page has measured itself for this many cards, estimate.
+    let (w, h) = crate::fit::get(CARD, count).unwrap_or((
+        CARD_W + 2.0 * CARD_MARGIN,
+        CARD_H * n + 12.0 * (n - 1.0) + 2.0 * CARD_MARGIN,
+    ));
     let Some((screen, cursor)) = platform::cursor_screen(app) else {
         return;
     };
-    let r = platform::card_rect(screen, CARD_W, h, cursor);
+    let r = platform::card_rect(screen, w, h, cursor);
     if let Some(w) = app.get_webview_window(CARD) {
         let _ = w.set_size(LogicalSize::new(r.w, r.h));
         let _ = w.set_position(LogicalPosition::new(r.x, r.y));

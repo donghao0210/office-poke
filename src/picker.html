@@ -54,6 +54,13 @@
     .kind { opacity: 0.45; transition: opacity 0.1s; white-space: nowrap; }
     .kind.active { opacity: 1; font-weight: 650; }
     .kind.come.active { color: var(--come); }
+    .ctx {
+      position: fixed; z-index: 10;
+      background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); padding: 4px;
+    }
+    .ctx button { border: none; background: transparent; width: 100%; text-align: left; padding: 6px 10px; white-space: nowrap; }
+    .ctx button:hover { background: var(--bg-2); }
     .close-hint { text-align: center; font-size: 11px; color: var(--muted); padding: 0 12px 8px; margin-top: -4px; }
     kbd { font: inherit; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-2); }
     #msg { min-height: 18px; padding: 0 12px; font-size: 12px; }

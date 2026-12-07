@@ -35,6 +35,13 @@ pub struct StateView {
     launch_at_login: bool,
     sound: bool,
     version: String,
+    hidden: Vec<HiddenPerson>,
+}
+
+#[derive(Serialize)]
+pub struct HiddenPerson {
+    slug: String,
+    name: String,
 }
 
 #[tauri::command]
@@ -58,6 +65,19 @@ pub fn get_state(st: State<'_, AppState>) -> StateView {
         launch_at_login: s.launch_at_login,
         sound: s.sound,
         version: env!("CARGO_PKG_VERSION").into(),
+        hidden: {
+            let r = st.roster.lock().unwrap();
+            s.hidden
+                .iter()
+                .map(|slug| HiddenPerson {
+                    slug: slug.clone(),
+                    name: r
+                        .get(slug)
+                        .map(|p| p.name.clone())
+                        .unwrap_or_else(|| slug.clone()),
+                })
+                .collect()
+        },
     }
 }
 
@@ -148,6 +168,64 @@ pub fn toggle_favourite(app: AppHandle, slug: String) -> bool {
     st.save_settings();
     let _ = app.emit("state-changed", ());
     on
+}
+
+/// "Hide from my list" (local only; undo in Settings).
+#[tauri::command]
+pub fn set_hidden(app: AppHandle, slug: String, hidden: bool) {
+    let st = app.state::<AppState>();
+    {
+        let mut s = st.settings.lock().unwrap();
+        s.hidden.retain(|x| *x != slug);
+        if hidden {
+            s.hidden.push(slug);
+        }
+    }
+    st.save_settings();
+    crate::tray::rebuild(&app);
+    let _ = app.emit("state-changed", ());
+}
+
+/// "Leave Office Poke": tell everyone to drop us, then forget who we are on
+/// this computer (the server and token stay, so rejoining is just a name).
+#[tauri::command]
+pub async fn leave_office_poke(app: AppHandle) -> Result<(), String> {
+    let st = app.state::<AppState>();
+    let s = st.settings();
+    if !s.slug.is_empty() {
+        if let Some(ntfy) = st.ntfy() {
+            let body = crate::protocol::Envelope::new(crate::protocol::Payload::Bye {
+                slug: s.slug.clone(),
+                install_id: s.install_id.clone(),
+                ts: now(),
+            })
+            .to_json();
+            ntfy.publish(
+                crate::protocol::ROSTER_TOPIC,
+                &body,
+                Some(&format!("{} left Office Poke", s.name)),
+                1,
+                &[],
+            )
+            .await
+            .map_err(|e| format!("Couldn't tell the others: {e}"))?;
+        }
+    }
+    {
+        let mut s = st.settings.lock().unwrap();
+        s.name.clear();
+        s.slug.clear();
+        s.avatar = None;
+        s.recent.clear();
+        s.pinned.clear();
+        s.snoozed_until = None;
+    }
+    st.save_settings();
+    crate::hotkeys::apply(&app);
+    crate::app::restart_connection(&app);
+    crate::tray::rebuild(&app);
+    let _ = app.emit("state-changed", ());
+    Ok(())
 }
 
 #[tauri::command]

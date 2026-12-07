@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod commands;
+pub mod fit;
 pub mod hotkeys;
 pub mod ntfy;
 pub mod platform;
@@ -54,6 +55,9 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            commands::set_hidden,
+            commands::leave_office_poke,
+            fit::fit_content,
             commands::poke,
             commands::get_cards,
             commands::answer,
@@ -94,11 +98,7 @@ pub fn run() {
                 let launch = app.state::<AppState>().settings().launch_at_login;
                 commands::apply_autostart(&handle, launch);
                 app::restart_connection(&handle);
-                let h = handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(20)).await;
-                    updates::check(&h, false).await;
-                });
+                tauri::async_runtime::spawn(updates::background_loop(handle.clone()));
             } else {
                 commands::open_settings_window(&handle);
             }
@@ -144,14 +144,24 @@ fn create_windows(app: &tauri::AppHandle) -> tauri::Result<()> {
     });
     platform::prepare(&picker);
 
-    for (label, page) in [
-        (EDGE, "edge.html"),
-        (CARD, "card.html"),
-        (TOAST, "toast.html"),
+    // Start each window at its one-item size; pages then measure themselves
+    // (see fit.rs). On Linux/GTK a window can't shrink below its first size.
+    let card_size = (
+        app::CARD_W + 2.0 * app::CARD_MARGIN,
+        app::CARD_H + 2.0 * app::CARD_MARGIN,
+    );
+    let toast_size = (
+        toast::TOAST_W + 2.0 * toast::TOAST_MARGIN,
+        toast::TOAST_H + 2.0 * toast::TOAST_MARGIN,
+    );
+    for (label, page, size) in [
+        (EDGE, "edge.html", card_size),
+        (CARD, "card.html", card_size),
+        (TOAST, "toast.html", toast_size),
     ] {
         let w = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
             .title("Office Poke")
-            .inner_size(420.0, 140.0)
+            .inner_size(size.0, size.1)
             // macOS: the card belongs to an app that is never active, so
             // without this the first click would only focus the webview.
             .accept_first_mouse(true)

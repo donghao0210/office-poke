@@ -85,6 +85,14 @@ pub enum Payload {
         ts: i64,
     },
     Hello(Hello),
+    /// "Remove me from everyone's list" on `poke-roster`. Sent by an app
+    /// whose user leaves, or by an admin clean-up with `install_id: "*"`.
+    Bye {
+        slug: String,
+        #[serde(default)]
+        install_id: String,
+        ts: i64,
+    },
 }
 
 /// Roster announcement on `poke-roster`.
@@ -162,6 +170,11 @@ pub enum Incoming {
         until: Option<i64>,
     },
     Hello(Hello, i64),
+    Bye {
+        slug: String,
+        install_id: String,
+        at: i64,
+    },
 }
 
 /// Classify an ntfy event addressed to `me`. Unknown or malformed events are
@@ -223,10 +236,20 @@ pub fn classify(ev: &NtfyEvent, me: &str) -> Option<Incoming> {
         return None;
     }
     if ev.topic == ROSTER_TOPIC {
-        if let Some(Payload::Hello(h)) = parsed.map(|e| e.payload) {
-            if valid_slug(&h.slug) && !h.name.trim().is_empty() {
+        match parsed.map(|e| e.payload) {
+            Some(Payload::Hello(h)) if valid_slug(&h.slug) && !h.name.trim().is_empty() => {
                 return Some(Incoming::Hello(h, ev.time));
             }
+            Some(Payload::Bye {
+                slug, install_id, ..
+            }) if valid_slug(&slug) => {
+                return Some(Incoming::Bye {
+                    slug,
+                    install_id,
+                    at: ev.time,
+                });
+            }
+            _ => {}
         }
     }
     None
@@ -378,6 +401,21 @@ mod tests {
             ..Default::default()
         }));
         assert_eq!(classify(&ev("poke-roster", &bad.to_json()), "bob"), None);
+    }
+
+    #[test]
+    fn bye_parses() {
+        let json = r#"{"v":1,"kind":"bye","slug":"test-bot","install_id":"*","ts":5}"#;
+        assert_eq!(
+            classify(&ev("poke-roster", json), "bob"),
+            Some(Incoming::Bye {
+                slug: "test-bot".into(),
+                install_id: "*".into(),
+                at: 1_700_000_000
+            })
+        );
+        let bad = r#"{"v":1,"kind":"bye","slug":"Not A Slug","ts":5}"#;
+        assert_eq!(classify(&ev("poke-roster", bad), "bob"), None);
     }
 
     #[test]

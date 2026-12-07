@@ -5,10 +5,13 @@
   <title>Poke</title>
   <link rel="stylesheet" href="style.css" />
   <style>
-    #stack { display: flex; flex-direction: column; gap: 12px; }
+    /* The window is sized from the rendered stack plus this margin
+       (CARD_MARGIN in app.rs), at any display scaling. */
+    body { padding: 6px; }
+    #stack { display: flex; flex-direction: column; gap: 12px; width: 420px; }
     .card {
       position: relative;
-      height: 140px;
+      min-height: 140px;
       background: var(--bg);
       border: 2px solid var(--accent);
       border-radius: 16px;

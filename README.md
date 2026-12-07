@@ -57,6 +57,13 @@ on the `poke-roster` topic when it starts, when something changes, and every
 30 minutes, and builds the list from the announcements it sees. People not seen
 for 7 days drop off.
 
+- **Right-click (or press and hold) a person → Hide from my list** hides them
+  for you only; undo in **Settings → Hidden people**.
+- **Settings → Leave Office Poke** removes you from everyone's list (you can
+  rejoin by saving your name again).
+- To remove a stale or test entry for everyone:
+  `OFFICE_POKE_TOKEN=tk_... scripts/send-bye.sh https://ntfy.example.com <slug>`.
+
 ## Install
 
 Download the latest build from [Releases](https://github.com/donghao0210/office-poke/releases).
