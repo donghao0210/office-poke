@@ -153,28 +153,16 @@ Build-time options (environment variables at build time, all optional):
 
 ### Release builds
 
-Releases are built locally, not in CI.
+Releases are built locally, not in CI: both platforms on one Mac, the Windows
+installer cross-compiled with [cargo-xwin](https://github.com/rust-cross/cargo-xwin).
+The steps are in **[RELEASING.md](RELEASING.md)**:
 
-- **macOS** (on a Mac): `scripts/build-mac.sh [--upload]` builds a universal
-  (Apple Silicon + Intel) `.app`, `.dmg` and updater bundle.
-  Prerequisites: `xcode-select --install`, Rust, Node 20+, `gh auth login`, and
-  `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
-- **Windows** (cross-compiled on Linux): `scripts/build-windows.sh [--upload]`
-  builds the NSIS installer with [cargo-xwin](https://github.com/rust-cross/cargo-xwin),
-  as in Tauri's [Windows-on-Linux guide](https://v2.tauri.app/distribute/windows-installer/#build-windows-apps-on-linux-and-macos).
-  Prerequisites: `sudo apt install nsis lld llvm clang`,
-  `cargo install --locked cargo-xwin`, `rustup target add x86_64-pc-windows-msvc`.
-
-Both need the updater signing key: `TAURI_SIGNING_PRIVATE_KEY` (key text or a
-path to the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. The public half
-is in `src-tauri/tauri.conf.json`. Keep the private key out of the repo; if it is
-lost, installed apps can no longer update.
-
-To release: bump `version` in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`
-and `package.json`, then run both scripts with `--upload`. They add their files
-to a **draft** release `v<version>` and merge their platforms into its
-`latest.json`. Publish the draft when both are in:
-`gh release edit v<version> --draft=false`.
+- `scripts/build-mac.sh [--upload]` builds a universal (Apple Silicon + Intel)
+  `.app`, `.dmg` and updater bundle (Mac only).
+- `scripts/build-windows.sh [--upload]` builds the NSIS installer on macOS
+  (`brew install nsis llvm lld`) or Linux (`apt install nsis lld llvm clang`).
+- `scripts/bump-version.mjs X.Y.Z` sets the version in all three files.
+- `scripts/use-updater-key.mjs <key.pub>` installs your updater public key.
 
 ## Licence
 

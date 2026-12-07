@@ -95,7 +95,8 @@ async function send(person, kind) {
     const name = await invoke("poke", { slug: person.slug, kind, note: note.value || null });
     msg.className = "ok";
     msg.textContent = kind === "come_here" ? `🙋 Asked ${name} to come over` : `👀 Poked ${name}`;
-    setTimeout(() => invoke("hide_picker"), 700);
+    // A popover: it goes away once the poke is on its way.
+    setTimeout(() => invoke("hide_picker"), 450);
   } catch (e) {
     msg.className = "error";
     msg.textContent = String(e);
@@ -115,6 +116,13 @@ document.addEventListener("keyup", (e) => { if (e.key === "Shift") setShift(fals
 window.addEventListener("blur", () => setShift(false));
 q.addEventListener("input", () => { sel = 0; render(); });
 document.getElementById("gear").addEventListener("click", () => invoke("open_settings"));
+document.getElementById("close").addEventListener("click", () => invoke("hide_picker"));
+// Popover behaviour: a click anywhere else (another app, the desktop) takes
+// focus away and closes it. The app also does this natively; this is a
+// fallback for platforms where the native focus event is late.
+window.addEventListener("blur", () => setTimeout(() => {
+  if (!document.hasFocus()) invoke("hide_picker");
+}, 80));
 
 listen("picker-shown", async () => {
   q.value = "";

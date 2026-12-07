@@ -22,7 +22,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         // Must be first: a second launch just opens the picker of the first.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            app::show_picker(app, "tray");
+            app::show_picker(app, app::PickerAnchor::Tray(None));
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -31,7 +31,9 @@ pub fn run() {
                         return;
                     }
                     match hotkeys::action_for(app, shortcut) {
-                        Some(hotkeys::Action::OpenPicker) => app::show_picker(app, "hotkey"),
+                        Some(hotkeys::Action::OpenPicker) => {
+                            app::show_picker(app, app::PickerAnchor::Centre)
+                        }
                         Some(hotkeys::Action::Poke { slug, kind }) => {
                             commands::poke_and_toast(app, slug, kind, None)
                         }
@@ -120,7 +122,7 @@ pub fn run() {
 fn create_windows(app: &tauri::AppHandle) -> tauri::Result<()> {
     let picker = WebviewWindowBuilder::new(app, PICKER, WebviewUrl::App("picker.html".into()))
         .title("Office Poke")
-        .inner_size(396.0, 476.0)
+        .inner_size(app::PICKER_W, app::PICKER_H)
         // macOS: the first click on an inactive window acts at once instead
         // of only focusing it.
         .accept_first_mouse(true)
