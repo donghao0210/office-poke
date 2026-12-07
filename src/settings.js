@@ -24,6 +24,24 @@ async function load() {
   $("version").textContent = `Version ${state.version}`;
   renderSnooze();
   renderPins();
+  renderHidden();
+}
+
+function renderHidden() {
+  const box = $("hidden-list");
+  box.replaceChildren();
+  if (!state.hidden.length) { box.append(el("div", { class: "hint" }, "Nobody is hidden.")); return; }
+  for (const h of state.hidden) {
+    box.append(el("div", { class: "row", style: "margin:4px 0" },
+      el("span", { class: "grow" }, h.name),
+      el("button", {
+        onclick: async () => {
+          await invoke("set_hidden", { slug: h.slug, hidden: false });
+          state = await invoke("get_state");
+          renderHidden();
+        },
+      }, "Show again")));
+  }
 }
 
 function renderSnooze() {
@@ -140,6 +158,31 @@ document.querySelectorAll("[data-snooze]").forEach((b) =>
   }));
 
 $("update").addEventListener("click", () => invoke("check_updates"));
+// Two-step confirm (native confirm() dialogs aren't reliable in webviews).
+let leaveArmed = null;
+$("leave").addEventListener("click", async () => {
+  if (!leaveArmed) {
+    $("leave").textContent = "Click again to leave";
+    $("leave").classList.add("come");
+    leaveArmed = setTimeout(() => {
+      leaveArmed = null;
+      $("leave").textContent = "Leave Office Poke…";
+      $("leave").classList.remove("come");
+    }, 5000);
+    return;
+  }
+  clearTimeout(leaveArmed);
+  leaveArmed = null;
+  $("leave").textContent = "Leave Office Poke…";
+  $("leave").classList.remove("come");
+  try {
+    await invoke("leave_office_poke");
+    setMsg($("save-msg"), "You've left. Type a name and Save to join again.", "ok");
+    await load();
+  } catch (err) {
+    setMsg($("save-msg"), String(err), "error");
+  }
+});
 $("close").addEventListener("click", () => window.close());
 
 $("save").addEventListener("click", async () => {
@@ -178,7 +221,9 @@ listen("state-changed", async () => {
   const fresh = await invoke("get_state");
   state.people = fresh.people;
   state.me.snoozed_until = fresh.me.snoozed_until;
+  state.hidden = fresh.hidden;
   renderSnooze();
+  renderHidden();
 });
 
 load();

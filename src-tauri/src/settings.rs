@@ -44,6 +44,8 @@ pub struct Settings {
     pub launch_at_login: bool,
     pub sound: bool,
     pub snoozed_until: Option<i64>,
+    /// People hidden from this user's list (local only).
+    pub hidden: Vec<String>,
 }
 
 impl Default for Settings {
@@ -62,6 +64,7 @@ impl Default for Settings {
             launch_at_login: true,
             sound: false,
             snoozed_until: None,
+            hidden: vec![],
         }
     }
 }

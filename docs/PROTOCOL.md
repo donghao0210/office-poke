@@ -72,9 +72,27 @@ receiver is snoozed; then `until` holds the unix time the snooze ends).
   day; other heartbeats send only `avatar_id`, and receivers keep the image they
   have if the id matches. No `avatar_id` means "no photo, use initials".
 - `status` is `available` or `snoozed`.
-- Receivers drop people they haven't heard from for 7 days. The server keeps
+- Receivers drop people they haven't heard from for 7 days, or at once on a
+  `bye` (below). The server keeps
   messages for 7 days, so a new install polls `poke-roster` with `since=all` and
   sees everyone who has been online in the last week.
+
+### `bye` (roster)
+
+```json
+{"v":1,"kind":"bye","slug":"sam-lee","install_id":"…","ts":1796640000}
+```
+
+- "Remove this person from the list." An app sends it when its user clicks
+  **Settings → Leave Office Poke**, with its own `install_id`.
+- An admin clean-up (for example a test entry) sends it with
+  `"install_id": "*"`: `OFFICE_POKE_TOKEN=tk_... scripts/send-bye.sh https://ntfy.example.com test-bot`.
+- Receivers drop the slug at once if the bye is from the same install that
+  announced it, or is `*`, and is not older than that person's latest
+  `hello`. They remember the bye time, so a cached `hello` from before it,
+  replayed later from the server's 7-day cache, doesn't bring the person back.
+  A `hello` sent after the bye (the person rejoins, or their app is still
+  running) does.
 
 ## For a desk light (e.g. ESP32)
 

@@ -24,6 +24,13 @@ const ANSWERS = {
   ],
 };
 
+// Esc only works once the card has keyboard focus, which it can take on
+// macOS (after a click) but never on Windows, where it stays non-activating.
+function hintFor(kind) {
+  if (kind === "attention") return isMac ? "Esc or × to dismiss" : "× to dismiss";
+  return isMac ? "Esc = seen" : "× = seen";
+}
+
 function titleFor(c) {
   return c.kind === "come_here"
     ? `🙋 ${c.from_name} needs you to come over`
@@ -81,7 +88,7 @@ function build(c) {
     el("div", { class: "title" }, titleFor(c)),
     el("div", { class: "note" }, c.note || ""),
     el("div", { class: "actions" },
-      el("span", { class: "hint" }, c.kind === "attention" ? "Esc or × to dismiss" : "Esc = seen"),
+      el("span", { class: "hint" }, hintFor(c.kind)),
       ...ANSWERS[c.kind].map(([a, label, cls, sent]) =>
         guardedButton(n, cls, label, () => finish(id, a, sent)))),
     guardedButton(n, "close", "×", () => dismiss(id)),
@@ -107,6 +114,7 @@ async function refresh() {
     if (!n) { n = build(c); nodes.set(c.poke_id, n); newKind = newKind || c.kind; }
     if (stack.children[i] !== n.el) stack.insertBefore(n.el, stack.children[i] || null);
   });
+  requestAnimationFrame(fit);
   if (newKind) {
     // The stack just grew and may have moved: re-arm the guard on every card
     // so a click already on its way can't land on a card that slid under it.
@@ -148,6 +156,13 @@ function chime(kind) {
     });
   } catch (_) { /* sound is optional */ }
 }
+
+// Size the window to the rendered stack. The count is every card the app
+// still holds, including one that is fading out.
+function fit() {
+  if (nodes.size) fitWindow(stack, 6, nodes.size);
+}
+autoFit(fit);
 
 listen("cards-changed", refresh);
 refresh();

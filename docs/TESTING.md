@@ -47,6 +47,8 @@ real Windows PC.
 - [ ] The edge glow is click-through: clicks and scrolling under it reach the app beneath.
 - [ ] One click on 👍 Listening (or Coming! / 2 min / Can't now) acts at once, even though Office Poke is not the active app: the button presses, the card shows "… sent" and fades within about half a second.
 - [ ] For the first 0.6 s after a card appears (or another card joins the stack) its buttons are dimmed and a click started then does nothing.
+- [ ] The card's hint says "Esc or × to dismiss" on macOS and "× to dismiss" on Windows.
+- [ ] Windows at 100 %, 125 %, 150 % and 175 % display scaling (Settings → Display → Scale): the whole card shows, including its bottom border and rounded corners, also with a long name that wraps; the same for a reply toast and the picker.
 - [ ] Esc dismisses the card only after you click the card (macOS). On Windows the card can't take focus, so use the × or a button.
 
 ### Receiving: Come here
@@ -64,6 +66,11 @@ Do each of these on **macOS** and on **Windows**, for both poke types:
 - [ ] Windows: above a borderless full-screen game or video player. (Exclusive full-screen games can't show any overlay; that's expected.)
 - [ ] macOS with **Focus / Do Not Disturb** on, and Windows with **Focus Assist / Do not disturb** on: the card still shows.
 - [ ] Multiple monitors: the card and glow appear on the monitor with the mouse.
+
+### Roster clean-up
+- [ ] ✅ `scripts/send-bye.sh <server> test-bot` removes Test Bot from running apps within seconds, and it stays gone after a restart (the cache replays hello, then bye).
+- [ ] ✅ Right-click (or press and hold) → Hide from my list; Settings → Hidden people → Show again.
+- [ ] ✅ Settings → Leave Office Poke (click twice): you disappear from the other machine's list; saving a name rejoins.
 
 ### Snooze
 - [ ] ✅ Don't poke me → 30 min: colleagues' lists show "busy until HH:MM"; a poke to you gets an automatic "🔕 … is busy until HH:MM" reply and no card.

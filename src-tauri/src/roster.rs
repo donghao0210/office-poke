@@ -45,6 +45,10 @@ pub struct Roster {
     pub people: HashMap<String, Person>,
     /// ntfy time of the newest roster message seen, for incremental polls.
     pub newest: i64,
+    /// slug -> time of the `bye` that removed it. An announcement from
+    /// before that time (a replay) doesn't bring the person back.
+    #[serde(default)]
+    pub gone: HashMap<String, i64>,
 }
 
 impl Roster {
@@ -68,6 +72,9 @@ impl Roster {
     /// true if the visible list changed.
     pub fn apply(&mut self, h: &Hello, seen_at: i64) -> bool {
         self.newest = self.newest.max(seen_at);
+        if self.gone.get(&h.slug).is_some_and(|&t| seen_at <= t) {
+            return false;
+        }
         if let Some(p) = self.people.get(&h.slug) {
             // A slug belongs to the install that announced it most recently;
             // ignore anything older than what we already have.
@@ -112,7 +119,25 @@ impl Roster {
         }
     }
 
+    /// Apply a `bye` seen at `at`. It removes the slug if it was announced
+    /// by the same install (or `install_id` is `*`, an admin clean-up) no
+    /// later than the bye. Returns true if the list changed.
+    pub fn apply_bye(&mut self, slug: &str, install_id: &str, at: i64) -> bool {
+        self.newest = self.newest.max(at);
+        let removes = match self.people.get(slug) {
+            Some(p) => (install_id == "*" || p.install_id == install_id) && p.last_seen <= at,
+            None => true,
+        };
+        if !removes {
+            return false;
+        }
+        let t = self.gone.entry(slug.to_string()).or_insert(at);
+        *t = (*t).max(at);
+        self.people.remove(slug).is_some()
+    }
+
     pub fn prune(&mut self, now: i64) -> bool {
+        self.gone.retain(|_, t| *t > now - ROSTER_TTL_SECS);
         let before = self.people.len();
         self.people
             .retain(|_, p| p.last_seen > now - ROSTER_TTL_SECS);
@@ -244,6 +269,34 @@ mod tests {
         assert!(r.prune(100 + ROSTER_TTL_SECS + 1));
         assert!(r.get("old").is_none());
         assert!(r.get("new").is_some());
+    }
+
+    #[test]
+    fn bye_removes_and_wins_on_replay() {
+        let mut r = Roster::default();
+        // Replay of the server cache: hello, then bye, in order.
+        r.apply(&hello("test-bot", "Test Bot"), 100);
+        assert!(r.apply_bye("test-bot", "inst-test-bot", 200));
+        assert!(r.get("test-bot").is_none());
+        // The same cached hello replayed again (a later poll) stays gone.
+        assert!(!r.apply(&hello("test-bot", "Test Bot"), 100));
+        assert!(r.get("test-bot").is_none());
+        // A new announcement after the bye brings them back.
+        assert!(r.apply(&hello("test-bot", "Test Bot"), 300));
+    }
+
+    #[test]
+    fn bye_needs_the_same_install_or_admin() {
+        let mut r = Roster::default();
+        r.apply(&hello("alex", "Alex"), 100);
+        assert!(!r.apply_bye("alex", "someone-else", 200));
+        assert!(r.get("alex").is_some());
+        assert!(r.apply_bye("alex", "*", 200));
+        assert!(r.get("alex").is_none());
+        // A bye older than the latest hello is ignored.
+        r.apply(&hello("sam", "Sam"), 500);
+        assert!(!r.apply_bye("sam", "*", 400));
+        assert!(r.get("sam").is_some());
     }
 
     #[test]

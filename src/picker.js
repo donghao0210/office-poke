@@ -57,14 +57,23 @@ function render() {
   }
   if (shown.length === 0) {
     list.append(el("div", { class: "empty muted" },
-      state.people.length ? "Nobody matches." : "Nobody else is on Office Poke yet. Colleagues appear here once they open the app."));
+      state.people.length ? "Nobody matches."
+        : state.hidden.length ? "Everyone here is hidden. Show them again in Settings → Hidden people."
+        : "Nobody else is on Office Poke yet. Colleagues appear here once they open the app."));
     return;
   }
   shown.forEach((p, i) => {
     const row = el("li", {
       class: i === sel ? "sel" : "",
       onmouseenter: () => { sel = i; highlight(); },
-      onclick: (e) => { if (!e.target.closest("button")) send(p, e.shiftKey ? "come_here" : "attention"); },
+      onclick: (e) => {
+        if (longPressed) { longPressed = false; return; }
+        if (!e.target.closest("button")) send(p, e.shiftKey ? "come_here" : "attention");
+      },
+      oncontextmenu: (e) => { e.preventDefault(); openMenu(p, e.clientX, e.clientY); },
+      onpointerdown: (e) => startLongPress(p, e),
+      onpointerup: cancelLongPress,
+      onpointerleave: cancelLongPress,
     },
       avatar(p, 30),
       el("span", { class: "name" }, p.name),
@@ -79,6 +88,31 @@ function render() {
     list.append(row);
   });
 }
+
+// Right-click (or press and hold) a person: "Hide from my list".
+// Local only; undo in Settings → Hidden people.
+let menuEl = null;
+let pressTimer = null;
+let longPressed = false;
+function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+function openMenu(p, x, y) {
+  closeMenu();
+  menuEl = el("div", { class: "ctx" },
+    el("button", {
+      onclick: async () => { closeMenu(); await invoke("set_hidden", { slug: p.slug, hidden: true }); refresh(); },
+    }, `Hide ${p.name} from my list`));
+  document.body.append(menuEl);
+  const r = menuEl.getBoundingClientRect();
+  menuEl.style.left = Math.min(x, window.innerWidth - r.width - 22) + "px";
+  menuEl.style.top = Math.min(y, window.innerHeight - r.height - 22) + "px";
+}
+function startLongPress(p, e) {
+  if (e.button !== 0) return;
+  cancelLongPress();
+  pressTimer = setTimeout(() => { longPressed = true; openMenu(p, e.clientX, e.clientY); }, 600);
+}
+function cancelLongPress() { clearTimeout(pressTimer); pressTimer = null; }
+document.addEventListener("pointerdown", (e) => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }, true);
 
 function highlight() {
   [...list.children].forEach((li, i) => li.classList.toggle("sel", i === sel));
@@ -107,7 +141,7 @@ async function send(person, kind) {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Shift") setShift(true);
-  if (e.key === "Escape") { e.preventDefault(); invoke("hide_picker"); return; }
+  if (e.key === "Escape") { e.preventDefault(); if (menuEl) closeMenu(); else invoke("hide_picker"); return; }
   if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, shown.length - 1); highlight(); }
   if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); highlight(); }
   if (e.key === "Enter") { e.preventDefault(); send(shown[sel], e.shiftKey ? "come_here" : "attention"); }
@@ -134,4 +168,11 @@ listen("picker-shown", async () => {
   q.focus();
 });
 listen("state-changed", refresh);
+// The panel fills the window (100vh), so the picker needs a fixed viewport;
+// this corrects the window if the platform gives the page less than that.
+// 360x440 card + 18 px transparent padding = PICKER_W x PICKER_H in app.rs.
+const PICKER_CARD = { getBoundingClientRect: () => ({ width: 360, height: 440 }) };
+function fit() { fitWindow(PICKER_CARD, 18); }
+autoFit(fit);
+requestAnimationFrame(fit);
 refresh().then(() => q.focus());
