@@ -80,7 +80,9 @@ automatic.
 3. **Check the draft** on GitHub. It should have
    `OfficePoke_0.2.0_universal.dmg`, `OfficePoke_0.2.0_universal.app.tar.gz`
    (+ `.sig`), `OfficePoke_0.2.0_x64-setup.exe` (+ `.sig`) and a `latest.json`
-   listing all three platforms. Add release notes if you like.
+   listing all three platforms. Write the release notes: they are what the
+   app's **What's new** button opens after an update, for example
+   `gh release edit v0.2.3 --notes-file notes.md` (or edit on GitHub).
 
 4. **Publish it:**
 
