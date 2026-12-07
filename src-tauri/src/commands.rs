@@ -233,25 +233,42 @@ pub fn hide_picker(app: AppHandle) {
     app::hide_picker(&app);
 }
 
+// Async on purpose: on Windows a synchronous command runs on the main thread,
+// and creating a window there deadlocks WebView2 (blank window, app frozen).
 #[tauri::command]
-pub fn open_settings(app: AppHandle) {
+pub async fn open_settings(app: AppHandle) {
     app::hide_picker(&app);
     open_settings_window(&app);
 }
 
+/// Open (or bring forward) the settings window.
+///
+/// Safe to call from anywhere: the window is always built on a background
+/// task. On Windows, building a webview window inside a synchronous command
+/// or an event handler (such as the tray menu) deadlocks WebView2: the window
+/// stays blank white and the whole app stops responding. That was the
+/// 0.2.1 "blank settings, Not Responding" report.
 pub fn open_settings_window(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("settings") {
-        let _ = w.show();
-        let _ = w.set_focus();
-        return;
-    }
-    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("Office Poke settings")
-        .inner_size(520.0, 720.0)
-        .min_inner_size(420.0, 480.0)
-        .center()
-        .focused(true)
-        .build();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Some(w) = app.get_webview_window("settings") {
+            let _ = w.show();
+            let _ = w.set_focus();
+            return;
+        }
+        crate::diag::expect_page(&app, "settings");
+        match WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("settings.html".into()))
+            .title("Office Poke settings")
+            .inner_size(520.0, 720.0)
+            .min_inner_size(420.0, 480.0)
+            .center()
+            .focused(true)
+            .build()
+        {
+            Ok(_) => log::info!("settings window opened"),
+            Err(e) => log::error!("settings window failed: {e}"),
+        }
+    });
 }
 
 #[tauri::command]
@@ -394,7 +411,7 @@ pub fn apply_autostart(app: &AppHandle, on: bool) {
     let al = app.autolaunch();
     let res = if on { al.enable() } else { al.disable() };
     if let Err(e) = res {
-        eprintln!("office-poke: launch at login: {e}");
+        log::warn!("launch at login: {e}");
     }
 }
 
@@ -469,10 +486,10 @@ pub fn import_handout_config(app: &AppHandle) {
                 s.token = c.token;
                 drop(s);
                 st.save_settings();
-                eprintln!("office-poke: imported {}", path.display());
+                log::info!("imported {}", path.display());
                 return;
             }
-            Err(e) => eprintln!("office-poke: ignoring {}: {e}", path.display()),
+            Err(e) => log::warn!("ignoring {}: {e}", path.display()),
         }
     }
 }

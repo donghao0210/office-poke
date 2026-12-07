@@ -81,7 +81,7 @@ mod mac {
 pub fn prepare(win: &WebviewWindow) {
     #[cfg(target_os = "macos")]
     if let Err(e) = mac::make_panel(win, win.label()) {
-        eprintln!("office-poke: could not make {} a panel: {e}", win.label());
+        log::warn!("could not make {} a panel: {e}", win.label());
     }
     // On Linux (GTK) this panics on a window that was never shown, so it is
     // applied after showing instead (see show_passive).

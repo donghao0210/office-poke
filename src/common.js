@@ -75,3 +75,7 @@ function autoFit(measure) {
   window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(measure, 60); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
 }
+
+// Tell the app this page's script ran (its watchdog reports pages that never
+// load, the symptom of a broken WebView2 on Windows).
+invoke("page_ready").catch(() => {});
