@@ -85,7 +85,13 @@ Do each of these on **macOS** and on **Windows**, for both poke types:
 - [ ] Resume (or the end of the snooze) shows you as available again.
 
 ### Sound
-- [ ] Off by default. When on, Attention plays one short tone and Come here two; nothing plays when off.
+- [ ] Off by default; nothing plays when off.
+- [ ] Settings → General: ▶ previews each choice (Tone, Two tones, Soft chime, Ping, Boop, Doorbell, Knock-knock) even with sound off; the volume slider changes the loudness.
+- [ ] With sound on, an Attention poke plays the Attention choice, and a Come here poke plays the Come here choice.
+
+### Update notice
+- [ ] Tray → Check for updates with a newer release: "⬇️ Updating to Office Poke X… the app will restart" shows, then the app restarts.
+- [ ] After the restart: one toast "✅ Updated to Office Poke X" with **What's new** (opens the GitHub release notes). It doesn't show again on the next start, nor on a fresh install.
 
 ### Connection
 - [ ] Turn Wi-Fi off for a minute and on again: the picker shows "Connecting…" then the green dot; pokes work again without a restart.

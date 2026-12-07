@@ -46,6 +46,12 @@ pub struct Settings {
     pub snoozed_until: Option<i64>,
     /// People hidden from this user's list (local only).
     pub hidden: Vec<String>,
+    /// Sound for each poke type (names from src/sounds.js) and 0..1 volume.
+    pub sound_attention: String,
+    pub sound_come_here: String,
+    pub volume: f64,
+    /// The app version that last ran, to say "Updated to …" once.
+    pub last_version: Option<String>,
 }
 
 impl Default for Settings {
@@ -65,6 +71,10 @@ impl Default for Settings {
             sound: false,
             snoozed_until: None,
             hidden: vec![],
+            sound_attention: "soft_chime".into(),
+            sound_come_here: "doorbell".into(),
+            volume: 0.6,
+            last_version: None,
         }
     }
 }
@@ -115,6 +125,27 @@ impl Settings {
             self.favourites.push(slug.to_string());
             true
         }
+    }
+}
+
+/// Sound names the app knows (synthesised in src/sounds.js).
+pub const SOUND_NAMES: &[&str] = &[
+    "tone",
+    "two_tone",
+    "soft_chime",
+    "ping",
+    "boop",
+    "doorbell",
+    "knock",
+];
+
+/// Should we say "Updated to `current`"? `last` is the version stored by the
+/// previous run; `had_settings` tells an upgrade from a version that didn't
+/// store it yet (0.2.2 and older) apart from a fresh install.
+pub fn just_updated(last: Option<&str>, current: &str, had_settings: bool) -> bool {
+    match last {
+        Some(v) => v != current,
+        None => had_settings,
     }
 }
 
@@ -321,6 +352,25 @@ mod tests {
         assert!(s.toggle_favourite("a"));
         assert!(!s.toggle_favourite("a"));
         assert!(s.favourites.is_empty());
+    }
+
+    #[test]
+    fn update_notice_rules() {
+        assert!(just_updated(Some("0.2.2"), "0.2.3", true));
+        assert!(!just_updated(Some("0.2.3"), "0.2.3", true));
+        // Upgrading from a version that didn't record itself.
+        assert!(just_updated(None, "0.2.3", true));
+        // Fresh install.
+        assert!(!just_updated(None, "0.2.3", false));
+    }
+
+    #[test]
+    fn sound_defaults() {
+        let s = Settings::default();
+        assert!(!s.sound, "sound stays off by default");
+        assert!(SOUND_NAMES.contains(&s.sound_attention.as_str()));
+        assert!(SOUND_NAMES.contains(&s.sound_come_here.as_str()));
+        assert!((0.0..=1.0).contains(&s.volume));
     }
 
     #[test]

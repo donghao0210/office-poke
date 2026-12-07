@@ -28,6 +28,7 @@ pub fn run() {
             app::show_picker(app, app::PickerAnchor::Tray(None));
         }))
         .plugin(diag::log_plugin())
+        .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -59,7 +60,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
             diag::page_ready,
+            diag::page_error,
             commands::close_window,
+            commands::open_toast_link,
             commands::set_hidden,
             commands::leave_office_poke,
             fit::fit_content,
@@ -83,6 +86,8 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             let config_dir = app.path().app_config_dir()?;
+            // Before loading: tells an upgrade from a fresh install.
+            let had_settings = config_dir.join("settings.json").exists();
             app.manage(AppState::new(config_dir));
             app.manage(toast::Toasts::default());
             let handle = app.handle().clone();
@@ -92,6 +97,7 @@ pub fn run() {
             create_windows(&handle)?;
             commands::import_handout_config(&handle);
             tray::create(&handle)?;
+            updates::announce_if_updated(&handle, had_settings);
             let problems = hotkeys::apply(&handle);
             if !problems.is_empty() {
                 toast::show(

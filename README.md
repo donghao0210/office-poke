@@ -32,7 +32,7 @@ A poke never blocks or steals a click or a keystroke:
 - The edge glow is click-through: everything under it keeps working.
 - The card's buttons ignore clicks for the first 0.6 s, and the card moves out of the way if your mouse is where it would appear.
 - It is a window, not a system notification, so macOS Focus and Windows Focus Assist don't hide it.
-- An optional short sound is off by default.
+- Optional sounds, off by default: pick one for Attention and one for Come here (soft chime, ping, boop, doorbell, knock-knock and more, all synthesised in code; see [docs/SOUNDS.md](docs/SOUNDS.md)), with a preview button and a volume slider.
 
 ### Sending
 
@@ -98,7 +98,7 @@ this and must never be committed anywhere:
 
 ### Updates
 
-**Tray menu → Check for updates** installs a newer release and restarts. The app
+**Tray menu → Check for updates** installs a newer release and restarts (a toast says "Updating… the app will restart"). After the restart, a one-time toast says "✅ Updated to Office Poke X" with a **What's new** button that opens the release notes. The app
 also checks quietly about 20 s after start and mentions it if there is one.
 Updates are signed with the project's updater key and verified before install.
 

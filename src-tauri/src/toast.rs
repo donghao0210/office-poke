@@ -15,9 +15,24 @@ pub struct Toasts(pub std::sync::Mutex<Vec<ToastItem>>);
 pub struct ToastItem {
     pub id: u64,
     pub text: String,
+    /// Optional link shown as a button (opened by the app, not the page).
+    #[serde(skip)]
+    pub link: Option<String>,
+    pub link_label: Option<String>,
+    /// How long the toast stays, in ms.
+    pub ttl_ms: u64,
 }
 
 pub fn show(app: &AppHandle, text: &str) {
+    push(app, text, None, 6000);
+}
+
+/// A toast with a link button, e.g. "What's new".
+pub fn show_with_link(app: &AppHandle, text: &str, label: &str, url: &str, ttl_ms: u64) {
+    push(app, text, Some((label, url)), ttl_ms);
+}
+
+fn push(app: &AppHandle, text: &str, link: Option<(&str, &str)>, ttl_ms: u64) {
     let toasts = app.state::<Toasts>();
     let n = {
         let mut list = toasts.0.lock().unwrap();
@@ -25,6 +40,9 @@ pub fn show(app: &AppHandle, text: &str) {
         list.push(ToastItem {
             id,
             text: text.to_string(),
+            link: link.map(|(_, u)| u.to_string()),
+            link_label: link.map(|(l, _)| l.to_string()),
+            ttl_ms,
         });
         let len = list.len();
         if len > MAX_TOASTS {

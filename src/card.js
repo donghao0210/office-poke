@@ -104,6 +104,7 @@ function build(c) {
 async function refresh() {
   const v = await invoke("get_cards");
   sound = v.sound;
+  soundPrefs = { attention: v.sound_attention, come_here: v.sound_come_here, volume: v.volume };
   const ids = new Set(v.cards.map((c) => c.poke_id));
   for (const [id, n] of nodes) {
     if (!ids.has(id)) { n.el.remove(); nodes.delete(id); }
@@ -137,24 +138,10 @@ document.addEventListener("keydown", (e) => {
   if (top && performance.now() - top.shownAt >= GUARD_MS) dismiss(top.card.poke_id);
 });
 
-let ctx = null;
+// Sound: the user's pick per poke type, at their volume (src/sounds.js).
+let soundPrefs = { attention: "soft_chime", come_here: "doorbell", volume: 0.6 };
 function chime(kind) {
-  try {
-    ctx = ctx || new AudioContext();
-    const notes = kind === "come_here" ? [660, 880] : [740];
-    notes.forEach((f, i) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      const t = ctx.currentTime + i * 0.16;
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
-      o.connect(g).connect(ctx.destination);
-      o.start(t);
-      o.stop(t + 0.3);
-    });
-  } catch (_) { /* sound is optional */ }
+  playSound(kind === "come_here" ? soundPrefs.come_here : soundPrefs.attention, soundPrefs.volume);
 }
 
 // Size the window to the rendered stack. The count is every card the app
