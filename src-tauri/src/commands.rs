@@ -100,24 +100,29 @@ pub fn get_cards(st: State<'_, AppState>) -> CardsView {
     }
 }
 
-/// The receiver answers a card (or it was dismissed with Esc: `seen`).
+/// The receiver answers a card (or dismisses a Come here card: `seen`).
+///
+/// Returns at once: the reply is published in the background so the card
+/// never waits on the network. The card stays until the page has shown its
+/// "sent" state and calls `dismiss_card`. A failed send shows a toast.
 #[tauri::command]
-pub async fn answer(app: AppHandle, poke_id: String, answer: Answer) -> Result<(), String> {
+pub fn answer(app: AppHandle, poke_id: String, answer: Answer) {
     let from = {
         let st = app.state::<AppState>();
         let cards = st.cards.lock().unwrap();
         cards
             .iter()
             .find(|c| c.poke_id == poke_id)
-            .map(|c| c.from.clone())
+            .map(|c| (c.from.clone(), c.from_name.clone()))
     };
-    app::remove_card(&app, &poke_id);
-    match from {
-        Some(from) if !from.is_empty() => {
-            app::send_reply(&app, &poke_id, &from, answer, None).await
+    let Some((from, from_name)) = from.filter(|(f, _)| !f.is_empty()) else {
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = app::send_reply(&app, &poke_id, &from, answer, None).await {
+            crate::toast::show(&app, &format!("⚠️ Couldn't answer {from_name}: {e}"));
         }
-        _ => Ok(()),
-    }
+    });
 }
 
 /// Attention card timed out or was closed without a reply.
