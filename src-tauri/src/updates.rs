@@ -35,6 +35,41 @@ pub async fn background_loop(app: AppHandle) {
     }
 }
 
+/// Install a downloaded update.
+///
+/// On Windows the updater launches the installer and then ends the process
+/// with `std::process::exit`. Doing that from a background thread while
+/// WebView2 windows are open can leave the process hung (and the installer
+/// waiting for it). So: run it on the main thread, after closing every
+/// window. On macOS the bundle is swapped in place and we restart.
+fn install_on_main_thread(app: &AppHandle, update: tauri_plugin_updater::Update, bytes: Vec<u8>) {
+    #[cfg(windows)]
+    use tauri::Manager;
+    let app2 = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(windows)]
+        for (label, w) in app2.webview_windows() {
+            log::info!("closing {label} before installing");
+            let _ = w.destroy();
+        }
+        match update.install(&bytes) {
+            Ok(()) => {
+                // Windows never gets here (the updater exits the process).
+                log::info!("update installed, restarting");
+                app2.restart();
+            }
+            Err(e) => {
+                log::error!("update install failed: {e}");
+                // On Windows the windows are gone; start fresh.
+                #[cfg(windows)]
+                app2.restart();
+                #[cfg(not(windows))]
+                crate::toast::show(&app2, &format!("⚠️ Update failed: {e}"));
+            }
+        }
+    });
+}
+
 /// Check for an update. `interactive` (from the menu) installs it and
 /// restarts; the quiet background check only mentions it (once per version).
 pub async fn check(app: &AppHandle, interactive: bool) {
@@ -66,16 +101,16 @@ pub async fn check(app: &AppHandle, interactive: bool) {
             // On Windows the updater starts the installer and exits this
             // process itself; the installer relaunches the app. On macOS we
             // restart here.
-            match update.download_and_install(|_, _| {}, || {}).await {
-                Ok(()) => {
-                    log::info!("update installed, restarting");
-                    app.restart()
-                }
+            let bytes = match update.download(|_, _| {}, || {}).await {
+                Ok(b) => b,
                 Err(e) => {
-                    log::error!("update failed: {e}");
-                    crate::toast::show(app, &format!("⚠️ Update failed: {e}"))
+                    log::error!("update download failed: {e}");
+                    crate::toast::show(app, &format!("⚠️ Update failed: {e}"));
+                    return;
                 }
-            }
+            };
+            log::info!("update downloaded ({} bytes), installing", bytes.len());
+            install_on_main_thread(app, update, bytes);
         }
         Ok(Some(update)) => {
             // Background checks mention each new version once, not every 6 h.

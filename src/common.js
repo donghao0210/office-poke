@@ -1,6 +1,12 @@
 // Shared helpers for every window. Plain script (no bundler): uses the
 // global Tauri API (app.withGlobalTauri).
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+
+// Never let a page call the DOM's window.close(). On Windows, WebView2 then
+// destroys only the web content and leaves a blank white window that the app
+// still thinks is alive; showing it or sending it events later can hang the
+// whole app. Close through the app instead, which removes the window properly.
+window.close = () => { invoke("close_window").catch(() => {}); };
 const listen = (event, fn) => window.__TAURI__.event.listen(event, fn);
 
 function el(tag, attrs = {}, ...children) {

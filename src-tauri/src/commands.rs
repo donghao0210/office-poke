@@ -241,6 +241,25 @@ pub async fn open_settings(app: AppHandle) {
     open_settings_window(&app);
 }
 
+/// Close the calling window properly (destroys the native window and its
+/// webview together). Pages use this instead of the DOM `window.close()`.
+/// The long-lived windows (picker, card, edge, toast) are only hidden.
+#[tauri::command]
+pub async fn close_window(app: AppHandle, window: tauri::WebviewWindow) {
+    let label = window.label().to_string();
+    log::info!("closing window {label}");
+    match label.as_str() {
+        crate::platform::PICKER => app::hide_picker(&app),
+        crate::platform::CARD | crate::platform::EDGE | crate::platform::TOAST => {}
+        _ => {
+            crate::diag::forget(&label);
+            if let Err(e) = window.destroy() {
+                log::warn!("closing {label} failed: {e}");
+            }
+        }
+    }
+}
+
 /// Open (or bring forward) the settings window.
 ///
 /// Safe to call from anywhere: the window is always built on a background
@@ -252,9 +271,16 @@ pub fn open_settings_window(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Some(w) = app.get_webview_window("settings") {
-            let _ = w.show();
-            let _ = w.set_focus();
-            return;
+            if crate::diag::is_ready("settings") {
+                let _ = w.show();
+                let _ = w.set_focus();
+                return;
+            }
+            // A settings window whose page never loaded or has gone (the
+            // blank-window case): don't revive it, replace it.
+            log::warn!("settings window has no live page; recreating it");
+            let _ = w.destroy();
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         }
         crate::diag::expect_page(&app, "settings");
         match WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("settings.html".into()))
