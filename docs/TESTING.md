@@ -45,6 +45,8 @@ real Windows PC.
 - [ ] While dragging or clicking in another app, a poke arrives: the click is not stolen. Clicking right where the card appears within 0.6 s does nothing.
 - [ ] With the mouse resting where the card would appear, the card shows lower down instead.
 - [ ] The edge glow is click-through: clicks and scrolling under it reach the app beneath.
+- [ ] One click on 👍 Listening (or Coming! / 2 min / Can't now) acts at once, even though Office Poke is not the active app: the button presses, the card shows "… sent" and fades within about half a second.
+- [ ] For the first 0.6 s after a card appears (or another card joins the stack) its buttons are dimmed and a click started then does nothing.
 - [ ] Esc dismisses the card only after you click the card (macOS). On Windows the card can't take focus, so use the × or a button.
 
 ### Receiving: Come here

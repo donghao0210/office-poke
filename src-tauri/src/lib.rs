@@ -121,6 +121,9 @@ fn create_windows(app: &tauri::AppHandle) -> tauri::Result<()> {
     let picker = WebviewWindowBuilder::new(app, PICKER, WebviewUrl::App("picker.html".into()))
         .title("Office Poke")
         .inner_size(396.0, 476.0)
+        // macOS: the first click on an inactive window acts at once instead
+        // of only focusing it.
+        .accept_first_mouse(true)
         .decorations(false)
         .transparent(true)
         .resizable(false)
@@ -147,6 +150,9 @@ fn create_windows(app: &tauri::AppHandle) -> tauri::Result<()> {
         let w = WebviewWindowBuilder::new(app, label, WebviewUrl::App(page.into()))
             .title("Office Poke")
             .inner_size(420.0, 140.0)
+            // macOS: the card belongs to an app that is never active, so
+            // without this the first click would only focus the webview.
+            .accept_first_mouse(true)
             .decorations(false)
             .transparent(true)
             .resizable(false)
