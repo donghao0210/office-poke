@@ -36,13 +36,15 @@
       padding: 7px 8px; border-radius: 9px; cursor: pointer;
     }
     li.sel { background: var(--bg-2); outline: 1px solid var(--line); }
-    li .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    li .who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+    li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    li .busy { font-size: 11.5px; color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     li .star, li .come-btn {
       border: none; background: transparent; padding: 2px 6px; font-size: 15px; opacity: 0.35;
     }
     li .star.on { opacity: 1; color: var(--accent); }
     li:hover .star, li.sel .star { opacity: 0.8; }
-    li .come-btn { font-size: 12px; opacity: 0; border: 1px solid var(--line); border-radius: 6px; }
+    li .come-btn { flex: none; font-size: 14px; width: 30px; height: 26px; padding: 0; opacity: 0; border: 1px solid var(--line); border-radius: 6px; }
     li:hover .come-btn, li.sel .come-btn { opacity: 1; }
     li .come-btn:hover { background: var(--come); color: #fff; border-color: var(--come); }
     .empty { padding: 24px 16px; text-align: center; }

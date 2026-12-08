@@ -64,12 +64,12 @@ function renderHidden() {
 
 function renderSnooze() {
   $("snooze-hint").textContent = state.me.snoozed_until
-    ? `🔕 Snoozed until ${hm(state.me.snoozed_until)}. Colleagues see you as busy.`
+    ? `🔕 Snoozed ${untilText(state.me.snoozed_until)}. Colleagues see you as busy.`
     : "You're available.";
 }
 
 function renderAvatar() {
-  $("avatar-preview").replaceChildren(avatar({ avatar: avatarData, slug: state.me.slug || $("name").value, name: $("name").value }, 44));
+  $("avatar-preview").replaceChildren(avatar({ avatar: avatarData, slug: state.me.slug || $("name").value, name: $("name").value }, 52));
 }
 
 function renderPins() {
@@ -108,40 +108,184 @@ function captureHotkey(input) {
 captureHotkey($("picker-hotkey"));
 
 $("name").addEventListener("input", renderAvatar);
+// ---------------------------------------------------------------------------
+// Photo: choose / drop / paste -> square crop -> small JPEG -> saved and
+// announced at once (no Save needed).
+
 $("pick-photo").addEventListener("click", () => $("photo-file").click());
-$("clear-photo").addEventListener("click", () => { avatarData = null; renderAvatar(); });
-$("photo-file").addEventListener("change", async (e) => {
+$("clear-photo").addEventListener("click", () => applyAvatar(null));
+$("photo-file").addEventListener("change", (e) => {
   const file = e.target.files[0];
-  if (!file) return;
-  try {
-    avatarData = await shrinkPhoto(file);
-    renderAvatar();
-  } catch (err) {
-    setMsg($("save-msg"), String(err), "error");
-  }
+  if (file) openCropper(file);
   e.target.value = "";
 });
 
-// Centre-crop to a small square JPEG that fits one ntfy message.
-function shrinkPhoto(file) {
+// Drag and drop anywhere on the page, highlighted on the photo row.
+const dropZone = $("photo-drop");
+document.addEventListener("dragover", (e) => { e.preventDefault(); dropZone.classList.add("over"); });
+document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) dropZone.classList.remove("over"); });
+document.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropZone.classList.remove("over");
+  const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith("image/"));
+  if (file) openCropper(file);
+  else photoMsg("Drop an image file (JPEG or PNG).", "error");
+});
+// Paste an image (e.g. a screenshot or a copied photo), unless typing in a field.
+// WebKit only fires "paste" into something editable, so on Cmd/Ctrl+V outside
+// a text field we first focus a hidden editable sink.
+const isTextField = (el) => el && el.closest && el.closest("input:not([type=range]):not([type=checkbox]), textarea, select");
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v" && !isTextField(document.activeElement)) {
+    $("paste-sink").focus();
+  }
+});
+document.addEventListener("paste", (e) => {
+  if (isTextField(e.target) && e.target.id !== "paste-sink") return;
+  const fromItems = [...(e.clipboardData?.items || [])].find((it) => it.type.startsWith("image/"));
+  const fromFiles = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+  const item = fromItems || (fromFiles && { getAsFile: () => fromFiles });
+  e.preventDefault();
+  $("paste-sink").textContent = "";
+  if (item) openCropper(item.getAsFile());
+  else if (e.target.id === "paste-sink") photoMsg("There's no image on the clipboard.", "error");
+});
+
+function photoMsg(text, cls = "") { setMsg($("photo-msg"), text, cls); }
+
+// Read the file as a data: URL. (A blob: URL would be blocked by the app's
+// content security policy, which only allows data: images; that was why
+// choosing a photo failed before 0.2.5.)
+function loadImage(file) {
   return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => {
-      const side = Math.min(img.width, img.height);
-      for (const size of [72, 64, 56, 48]) {
-        const c = document.createElement("canvas");
-        c.width = c.height = size;
-        c.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
-        for (const q of [0.8, 0.7, 0.6, 0.5, 0.4]) {
-          const url = c.toDataURL("image/jpeg", q);
-          if (url.length <= MAX_AVATAR_CHARS) { resolve(url); return; }
-        }
-      }
-      reject(new Error("Couldn't shrink that photo; try another one"));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Couldn't read that file"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Couldn't open that image. Try a JPEG or PNG."));
+      img.src = reader.result;
     };
-    img.onerror = () => reject(new Error("That file isn't an image"));
-    img.src = URL.createObjectURL(file);
+    reader.readAsDataURL(file);
   });
+}
+
+const crop = { img: null, zoom: 1, x: 0, y: 0, base: 1 };
+const CROP = 200; // preview size (CSS px)
+
+async function openCropper(file) {
+  if (file.size > 40 * 1024 * 1024) { photoMsg("That file is too big (over 40 MB).", "error"); return; }
+  try {
+    crop.img = await loadImage(file);
+  } catch (err) {
+    photoMsg(String(err.message || err), "error");
+    return;
+  }
+  crop.base = Math.max(CROP / crop.img.width, CROP / crop.img.height); // cover
+  crop.zoom = 1;
+  $("crop-zoom").value = 100;
+  crop.x = (CROP - crop.img.width * crop.base) / 2;
+  crop.y = (CROP - crop.img.height * crop.base) / 2;
+  $("cropper").hidden = false;
+  photoMsg("");
+  drawCrop();
+}
+
+function clampCrop() {
+  const s = crop.base * crop.zoom;
+  const w = crop.img.width * s, h = crop.img.height * s;
+  crop.x = Math.min(0, Math.max(CROP - w, crop.x));
+  crop.y = Math.min(0, Math.max(CROP - h, crop.y));
+}
+
+function drawCrop() {
+  const c = $("crop-canvas");
+  const dpr = window.devicePixelRatio || 1;
+  c.width = c.height = CROP * dpr;
+  c.style.width = c.style.height = CROP + "px";
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  clampCrop();
+  const s = crop.base * crop.zoom;
+  ctx.clearRect(0, 0, CROP, CROP);
+  ctx.drawImage(crop.img, crop.x, crop.y, crop.img.width * s, crop.img.height * s);
+  // Show the round frame other people will see.
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.rect(0, 0, CROP, CROP);
+  ctx.arc(CROP / 2, CROP / 2, CROP / 2 - 1, 0, Math.PI * 2, true);
+  ctx.fill("evenodd");
+}
+
+$("crop-zoom").addEventListener("input", () => {
+  // Zoom around the centre.
+  const old = crop.base * crop.zoom;
+  crop.zoom = $("crop-zoom").value / 100;
+  const k = (crop.base * crop.zoom) / old;
+  crop.x = CROP / 2 - (CROP / 2 - crop.x) * k;
+  crop.y = CROP / 2 - (CROP / 2 - crop.y) * k;
+  drawCrop();
+});
+{
+  let drag = null;
+  const c = $("crop-canvas");
+  c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, ox: crop.x, oy: crop.y }; c.setPointerCapture(e.pointerId); });
+  c.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    crop.x = drag.ox + (e.clientX - drag.x);
+    crop.y = drag.oy + (e.clientY - drag.y);
+    drawCrop();
+  });
+  c.addEventListener("pointerup", () => { drag = null; });
+  c.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    $("crop-zoom").value = Math.max(100, Math.min(400, +$("crop-zoom").value - Math.sign(e.deltaY) * 10));
+    $("crop-zoom").dispatchEvent(new Event("input"));
+  }, { passive: false });
+}
+
+$("crop-cancel").addEventListener("click", () => { $("cropper").hidden = true; crop.img = null; });
+$("crop-use").addEventListener("click", async () => {
+  const url = renderAvatar96();
+  if (!url) { photoMsg("Couldn't make that photo small enough; try another one.", "error"); return; }
+  $("cropper").hidden = true;
+  await applyAvatar(url);
+});
+
+// The cropped square as a small JPEG that fits in one ntfy message.
+function renderAvatar96() {
+  const s = crop.base * crop.zoom;
+  for (const size of [96, 80, 72, 64, 56, 48]) {
+    const k = size / CROP;
+    const c = document.createElement("canvas");
+    c.width = c.height = size;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff"; // JPEG has no transparency
+    ctx.fillRect(0, 0, size, size);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(crop.img, crop.x * k, crop.y * k, crop.img.width * s * k, crop.img.height * s * k);
+    for (const q of [0.85, 0.75, 0.65, 0.55, 0.45]) {
+      const url = c.toDataURL("image/jpeg", q);
+      if (url.length <= MAX_AVATAR_CHARS) return url;
+    }
+  }
+  return null;
+}
+
+// Save the photo (or initials) now and tell everyone.
+async function applyAvatar(url) {
+  avatarData = url;
+  renderAvatar();
+  if (!state.configured) {
+    photoMsg("Photo ready. It's sent when you Save.", "ok");
+    return;
+  }
+  try {
+    await invoke("set_avatar", { avatar: url });
+    photoMsg(url ? "✓ Photo saved. Colleagues see it within a few seconds." : "✓ Using your initials.", "ok");
+  } catch (err) {
+    photoMsg(String(err), "error");
+  }
 }
 
 $("import").addEventListener("click", () => $("config-file").click());

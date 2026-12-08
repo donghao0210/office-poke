@@ -34,7 +34,7 @@ function renderMe() {
   if (!state.configured) text = "Not set up yet";
   else if (c === "error") text = state.conn.message;
   else if (c === "connecting") text = "Connecting…";
-  else if (state.me.snoozed_until) text = `${state.me.name} · 🔕 until ${hm(state.me.snoozed_until)}`;
+  else if (state.me.snoozed_until) text = `${state.me.name} · 🔕 ${untilText(state.me.snoozed_until)}`;
   else text = state.me.name;
   meEl.append(dot, el("span", { class: "muted" }, text));
 }
@@ -76,9 +76,11 @@ function render() {
       onpointerleave: cancelLongPress,
     },
       avatar(p, 30),
-      el("span", { class: "name" }, p.name),
-      p.busy_until ? el("span", { class: "badge", title: "Snoozed" }, `busy until ${hm(p.busy_until)}`) : null,
-      el("button", { class: "come-btn", title: "Ask them to come over", onclick: () => send(p, "come_here") }, "🙋 Come here"),
+      // The name always gets the room; busy status goes on a second line.
+      el("span", { class: "who" },
+        el("span", { class: "name", title: p.name }, p.name),
+        p.busy_until ? el("span", { class: "busy" }, `🔕 busy ${untilText(p.busy_until)}`) : null),
+      el("button", { class: "come-btn", title: "Come here (Shift+Enter)", "aria-label": "Come here", onclick: () => send(p, "come_here") }, "🙋"),
       el("button", {
         class: "star" + (p.favourite ? " on" : ""),
         title: p.favourite ? "Unfavourite" : "Favourite",
@@ -170,8 +172,8 @@ listen("picker-shown", async () => {
 listen("state-changed", refresh);
 // The panel fills the window (100vh), so the picker needs a fixed viewport;
 // this corrects the window if the platform gives the page less than that.
-// 360x440 card + 18 px transparent padding = PICKER_W x PICKER_H in app.rs.
-const PICKER_CARD = { getBoundingClientRect: () => ({ width: 360, height: 440 }) };
+// 384x440 card + 18 px transparent padding = PICKER_W x PICKER_H in app.rs.
+const PICKER_CARD = { getBoundingClientRect: () => ({ width: 384, height: 440 }) };
 function fit() { fitWindow(PICKER_CARD, 18); }
 autoFit(fit);
 requestAnimationFrame(fit);

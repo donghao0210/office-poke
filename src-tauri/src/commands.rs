@@ -277,6 +277,26 @@ pub async fn open_settings(app: AppHandle) {
     open_settings_window(&app);
 }
 
+/// Set (or clear) the profile photo and tell everyone straight away, without
+/// waiting for Save. `avatar` is a small square JPEG data URL made by the
+/// settings page.
+#[tauri::command]
+pub async fn set_avatar(app: AppHandle, avatar: Option<String>) -> Result<(), String> {
+    if let Some(a) = &avatar {
+        if !a.starts_with("data:image/") || a.len() > MAX_AVATAR_CHARS {
+            return Err("That photo is too large; pick another or use initials".into());
+        }
+    }
+    let st = app.state::<AppState>();
+    st.settings.lock().unwrap().avatar = avatar;
+    st.save_settings();
+    let _ = app.emit("state-changed", ());
+    if st.settings().is_configured() {
+        app::announce(&app, true).await;
+    }
+    Ok(())
+}
+
 /// Close the calling window properly (destroys the native window and its
 /// webview together). Pages use this instead of the DOM `window.close()`.
 /// The long-lived windows (picker, card, edge, toast) are only hidden.
@@ -308,6 +328,7 @@ pub fn open_settings_window(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         if let Some(w) = app.get_webview_window("settings") {
             if crate::diag::is_ready("settings") {
+                crate::platform::activate_app(&app);
                 let _ = w.show();
                 let _ = w.set_focus();
                 return;
@@ -325,9 +346,15 @@ pub fn open_settings_window(app: &AppHandle) {
             .min_inner_size(420.0, 480.0)
             .center()
             .focused(true)
+            // Let the page receive dropped image files (photo); Tauri's own
+            // file-drop handling would swallow them.
+            .disable_drag_drop_handler()
             .build()
         {
-            Ok(_) => log::info!("settings window opened"),
+            Ok(_) => {
+                log::info!("settings window opened");
+                crate::platform::activate_app(&app);
+            }
             Err(e) => log::error!("settings window failed: {e}"),
         }
     });

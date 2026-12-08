@@ -26,6 +26,22 @@
     footer { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 4px; border-top: 1px solid var(--line); margin-top: 22px; }
     .snooze button { padding: 5px 10px; }
     .sound-row { margin: 6px 0; }
+    .photo-drop { border: 2px dashed transparent; border-radius: 10px; padding: 4px; margin: -4px; }
+    .photo-drop.over { border-color: var(--accent); background: var(--bg-2); }
+    /* Off-screen editable target for Cmd/Ctrl+V (see settings.js). Inline
+       style attributes are ignored under Tauri's CSP, so it lives here. */
+    /* (Inline style="" attributes don't apply under Tauri's CSP.) */
+    .mt0 { margin-top: 0; }
+    .mt8 { margin-top: 8px; }
+    .mt10 { margin-top: 10px; }
+    .vol-val { width: 3em; text-align: right; }
+    #paste-sink { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; overflow: hidden; }
+    #cropper { display: flex; gap: 14px; align-items: flex-start; margin-top: 10px; }
+    #cropper[hidden] { display: none; }
+    #crop-canvas { border-radius: 12px; cursor: grab; touch-action: none; background: var(--bg-2); flex: none; }
+    #crop-canvas:active { cursor: grabbing; }
+    .crop-side { flex: 1; min-width: 0; }
+    .crop-side input[type=range] { width: 100%; }
     .sound-label { width: 110px; }
     .play { padding: 5px 10px; }
     #sound-opts.off { opacity: 0.55; }
@@ -44,12 +60,27 @@
   <input id="name" type="text" maxlength="60" placeholder="e.g. Sam Lee" />
   <div class="hint" id="slug-hint"></div>
   <label>Photo</label>
-  <div class="row">
+  <div id="photo-drop" class="row photo-drop">
     <span id="avatar-preview"></span>
     <button id="pick-photo">Choose photo…</button>
     <button id="clear-photo">Use initials</button>
-    <input id="photo-file" type="file" accept="image/*" hidden />
+    <input id="photo-file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/heic,image/*" hidden />
   </div>
+  <div class="hint">Or drag an image here, or paste one (⌘V / Ctrl+V). It's saved and sent to everyone straight away.</div>
+  <div id="cropper" hidden>
+    <canvas id="crop-canvas" width="200" height="200" title="Drag to move"></canvas>
+    <div class="crop-side">
+      <label for="crop-zoom" class="mt0">Zoom</label>
+      <input id="crop-zoom" type="range" min="100" max="400" step="5" value="100" />
+      <div class="hint">Drag the photo to move it.</div>
+      <div class="row mt10">
+        <button id="crop-cancel">Cancel</button>
+        <button id="crop-use" class="primary">Use this photo</button>
+      </div>
+    </div>
+  </div>
+  <div id="photo-msg" class="hint"></div>
+  <div id="paste-sink" contenteditable="true" aria-hidden="true"></div>
 
   <h2>Office connection</h2>
   <div class="row">
@@ -61,7 +92,7 @@
   <label for="token">Office token</label>
   <input id="token" type="password" placeholder="tk_…" spellcheck="false" autocomplete="off" />
   <div class="hint" id="token-hint"></div>
-  <div class="row" style="margin-top:8px">
+  <div class="row mt8">
     <button id="test">Test connection</button>
     <span id="test-msg" class="grow hint"></span>
   </div>
@@ -91,7 +122,7 @@
     <div class="row sound-row">
       <span class="sound-label">Volume</span>
       <input id="volume" type="range" min="0" max="100" step="5" class="grow" />
-      <span id="volume-val" class="hint" style="width:3em;text-align:right"></span>
+      <span id="volume-val" class="hint vol-val"></span>
     </div>
   </div>
 
@@ -113,7 +144,7 @@
     <span class="grow hint" id="version"></span>
     <button id="update">Check for updates</button>
   </div>
-  <div class="row" style="margin-top:10px">
+  <div class="row mt10">
     <span class="grow hint">Leaving removes you from everyone's list on this office server.</span>
     <button id="leave">Leave Office Poke…</button>
   </div>
