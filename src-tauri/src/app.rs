@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Ignore pokes older than this (for example replayed after a reconnect).
 const MAX_POKE_AGE_SECS: i64 = 120;
@@ -667,17 +667,16 @@ pub fn layout_card(app: &AppHandle) {
         CARD_W + 2.0 * CARD_MARGIN,
         CARD_H * n + 12.0 * (n - 1.0) + 2.0 * CARD_MARGIN,
     ));
+    // The monitor the receiver is using: the one under their mouse.
     let Some((screen, cursor)) = platform::cursor_screen(app) else {
         return;
     };
-    let r = platform::card_rect(screen, w, h, cursor);
+    let r = platform::card_rect(screen.local_work(), w, h, cursor);
     if let Some(w) = app.get_webview_window(CARD) {
-        let _ = w.set_size(LogicalSize::new(r.w, r.h));
-        let _ = w.set_position(LogicalPosition::new(r.x, r.y));
+        platform::place(&w, &screen, r);
     }
     if let Some(w) = app.get_webview_window(EDGE) {
-        let _ = w.set_size(LogicalSize::new(screen.w, screen.h));
-        let _ = w.set_position(LogicalPosition::new(screen.x, screen.y));
+        platform::place(&w, &screen, screen.local_full());
     }
 }
 
@@ -734,48 +733,46 @@ pub fn show_picker(app: &AppHandle, anchor: PickerAnchor) {
         PickerAnchor::Centre => ("hotkey", None),
     };
     if let Some(w) = app.get_webview_window(PICKER) {
-        let pos = tray.and_then(|r| tray_popover_pos(app, r)).or_else(|| {
+        // Tray: under (or above) the icon that was clicked, on its monitor.
+        // Hotkey (or no known icon): centred on the monitor with the mouse.
+        let placed = tray.and_then(|r| tray_popover(app, r)).or_else(|| {
             platform::cursor_screen(app).map(|(screen, _)| {
-                (
-                    screen.x + (screen.w - PICKER_W) / 2.0,
-                    screen.y + (screen.h - PICKER_H) / 3.0,
-                )
+                let wk = screen.local_work();
+                let r = platform::Rect {
+                    x: wk.x + (wk.w - PICKER_W) / 2.0,
+                    y: wk.y + (wk.h - PICKER_H) / 3.0,
+                    w: PICKER_W,
+                    h: PICKER_H,
+                };
+                (screen, r)
             })
         });
-        if let Some((x, y)) = pos {
-            let _ = w.set_position(LogicalPosition::new(x, y));
+        if let Some((screen, r)) = placed {
+            platform::place(&w, &screen, r);
         }
     }
     let _ = app.emit_to(PICKER, "picker-shown", mode);
     platform::show_focused(app, PICKER);
 }
 
-/// Logical window position for a popover anchored to the tray icon.
-fn tray_popover_pos(app: &AppHandle, rect: tauri::Rect) -> Option<(f64, f64)> {
+/// The popover's monitor and rect (local logical) for a tray icon rect.
+fn tray_popover(app: &AppHandle, rect: tauri::Rect) -> Option<(platform::Screen, platform::Rect)> {
     let pos = rect.position.to_physical::<f64>(1.0);
     let size = rect.size.to_physical::<f64>(1.0);
-    let monitor = app
-        .monitor_from_point(pos.x + size.width / 2.0, pos.y + size.height / 2.0)
-        .ok()
-        .flatten()
-        .or_else(|| app.primary_monitor().ok().flatten())?;
-    let scale = monitor.scale_factor();
-    let mpos = monitor.position().to_logical::<f64>(scale);
-    let msize = monitor.size().to_logical::<f64>(scale);
-    let screen = platform::Rect {
-        x: mpos.x,
-        y: mpos.y,
-        w: msize.width,
-        h: msize.height,
-    };
-    let icon = platform::Rect {
-        x: pos.x / scale,
-        y: pos.y / scale,
-        w: size.width / scale,
-        h: size.height / scale,
-    };
-    Some(platform::popover_pos(
-        screen, icon, PICKER_W, PICKER_H, PICKER_PAD,
+    let (screen, icon) = platform::tray_icon_screen(
+        &platform::screens(app),
+        (pos.x, pos.y),
+        (size.width, size.height),
+    )?;
+    let (x, y) = platform::popover_pos(screen.local_work(), icon, PICKER_W, PICKER_H, PICKER_PAD);
+    Some((
+        screen,
+        platform::Rect {
+            x,
+            y,
+            w: PICKER_W,
+            h: PICKER_H,
+        },
     ))
 }
 

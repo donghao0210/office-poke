@@ -67,6 +67,16 @@ Do each of these on **macOS** and on **Windows**, for both poke types:
 - [ ] macOS with **Focus / Do Not Disturb** on, and Windows with **Focus Assist / Do not disturb** on: the card still shows.
 - [ ] Multiple monitors: the card and glow appear on the monitor with the mouse.
 
+### Multiple monitors (0.2.4)
+Use two monitors with **different scaling** if you can (e.g. a Retina laptop plus a normal external display, or 150 % + 100 % on Windows), and put one monitor **left of or above** the main one at least once (System Settings → Displays → Arrange, or Windows Display settings).
+- [ ] macOS: click the menu-bar icon on **each** monitor's menu bar: the list opens right under the icon you clicked, on that monitor, fully visible.
+- [ ] Windows: click the tray icon (and the icon in the overflow ^ menu) with the taskbar on each monitor: the list opens just above the icon, fully inside that monitor.
+- [ ] Hotkey ⌥⇧P / Alt+Shift+P with the mouse on each monitor: the picker opens centred on the monitor with the mouse.
+- [ ] Tray menu → **Poke someone…**: the list opens at the icon you last clicked.
+- [ ] Have someone poke you with the mouse on each monitor: the card (just below the menu bar, or at the top on Windows) and the edge glow appear on the monitor with the mouse, never across two monitors.
+- [ ] A reply toast appears at the top-right of the monitor with the mouse.
+- [ ] Nothing hides under the menu bar, Dock or taskbar (try a Dock on the left or right side, and a taskbar at the top).
+
 ### Roster clean-up
 - [ ] ✅ `scripts/send-bye.sh <server> test-bot` removes Test Bot from running apps within seconds, and it stays gone after a restart (the cache replays hello, then bye).
 - [ ] ✅ Right-click (or press and hold) → Hide from my list; Settings → Hidden people → Show again.

@@ -196,11 +196,11 @@ impl Rect {
     }
 }
 
-/// Where the poke card goes: top-centre of `screen`, below the menu bar,
-/// pushed down if the cursor is over that spot so a click in progress can't
-/// land on it.
+/// Where the poke card goes: top-centre of `screen` (the work area, so
+/// already below the menu bar), pushed down if the cursor is over that spot
+/// so a click in progress can't land on it.
 pub fn card_rect(screen: Rect, w: f64, h: f64, cursor: Option<(f64, f64)>) -> Rect {
-    let top_margin = 36.0;
+    let top_margin = 12.0;
     let mut r = Rect {
         x: screen.x + (screen.w - w) / 2.0,
         y: screen.y + top_margin,
@@ -237,24 +237,211 @@ pub fn card_rect(screen: Rect, w: f64, h: f64, cursor: Option<(f64, f64)>) -> Re
 /// A logical point (x, y).
 pub type Point = (f64, f64);
 
-/// Find the monitor under the cursor as a logical rect, plus the logical
-/// cursor position.
-pub fn cursor_screen(app: &AppHandle) -> Option<(Rect, Option<Point>)> {
-    let cursor = app.cursor_position().ok();
-    let monitor = cursor
-        .and_then(|c| app.monitor_from_point(c.x, c.y).ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten())?;
-    let scale = monitor.scale_factor();
-    let pos = monitor.position().to_logical::<f64>(scale);
-    let size = monitor.size().to_logical::<f64>(scale);
-    let screen = Rect {
-        x: pos.x,
-        y: pos.y,
-        w: size.width,
-        h: size.height,
+// ---------------------------------------------------------------------------
+// Monitors.
+//
+// Windows are placed in the platform's *global* coordinate space, which
+// differs:
+// - macOS: points (logical). tao reports monitor rects as points x that
+//   monitor's own scale, the cursor as points x the PRIMARY monitor's scale,
+//   the tray icon as points x its own screen's scale, `monitor_from_point`
+//   expects points, and `set_position(Physical)` divides by the window's
+//   current scale. So on macOS we convert everything to points and place
+//   windows with logical positions.
+// - Windows/Linux: physical pixels. Positions and sizes are physical, and
+//   `set_position(Logical)` would multiply by the window's CURRENT monitor's
+//   scale, which is wrong when it moves to a monitor with another scale. So
+//   we place windows with physical positions and sizes for the target monitor.
+//
+// Layout itself is done in "local" coordinates: logical pixels relative to
+// the target monitor's top-left corner. That keeps the layout code the same
+// on every platform and for every scale factor.
+
+const MAC: bool = cfg!(target_os = "macos");
+
+/// One monitor, in global units (points on macOS, physical px elsewhere).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Screen {
+    /// The whole monitor.
+    pub full: Rect,
+    /// The part not covered by the menu bar, Dock or taskbar.
+    pub work: Rect,
+    pub scale: f64,
+    /// Global units per logical pixel: 1 on macOS (points), else `scale`.
+    pub unit: f64,
+}
+
+impl Screen {
+    /// Global rect -> local logical rect.
+    pub fn to_local(&self, r: Rect) -> Rect {
+        let u = self.unit;
+        Rect {
+            x: (r.x - self.full.x) / u,
+            y: (r.y - self.full.y) / u,
+            w: r.w / u,
+            h: r.h / u,
+        }
+    }
+
+    /// Local logical point -> global point.
+    pub fn to_global(&self, (x, y): Point) -> Point {
+        let u = self.unit;
+        (self.full.x + x * u, self.full.y + y * u)
+    }
+
+    /// The whole monitor and its work area, in local logical units.
+    pub fn local_full(&self) -> Rect {
+        self.to_local(self.full)
+    }
+    pub fn local_work(&self) -> Rect {
+        self.to_local(self.work)
+    }
+}
+
+fn to_screen(m: &tauri::Monitor) -> Screen {
+    let scale = m.scale_factor();
+    let k = if MAC { scale } else { 1.0 };
+    let (pos, size) = (m.position(), m.size());
+    let full = Rect {
+        x: pos.x as f64 / k,
+        y: pos.y as f64 / k,
+        w: size.width as f64 / k,
+        h: size.height as f64 / k,
     };
-    let cur = cursor.map(|c| (c.x / scale, c.y / scale));
-    Some((screen, cur))
+    let wa = m.work_area();
+    let mut work = Rect {
+        x: wa.position.x as f64 / k,
+        y: wa.position.y as f64 / k,
+        w: wa.size.width as f64 / k,
+        h: wa.size.height as f64 / k,
+    };
+    if work.w < 50.0 || work.h < 50.0 {
+        work = full;
+    }
+    Screen {
+        full,
+        work,
+        scale,
+        unit: if MAC { 1.0 } else { scale },
+    }
+}
+
+pub fn screens(app: &AppHandle) -> Vec<Screen> {
+    app.available_monitors()
+        .map(|ms| ms.iter().map(to_screen).collect())
+        .unwrap_or_default()
+}
+
+fn primary(app: &AppHandle) -> Option<Screen> {
+    app.primary_monitor().ok().flatten().map(|m| to_screen(&m))
+}
+
+/// The screen containing `p` (global units); else the nearest one.
+pub fn screen_at(list: &[Screen], p: Point) -> Option<Screen> {
+    if let Some(s) = list.iter().find(|s| s.full.contains(p.0, p.1)) {
+        return Some(*s);
+    }
+    let dist = |s: &Screen| {
+        let dx = (s.full.x - p.0).max(p.0 - (s.full.x + s.full.w)).max(0.0);
+        let dy = (s.full.y - p.1).max(p.1 - (s.full.y + s.full.h)).max(0.0);
+        dx * dx + dy * dy
+    };
+    list.iter()
+        .min_by(|a, b| dist(a).total_cmp(&dist(b)))
+        .copied()
+}
+
+/// The cursor in global units.
+pub fn cursor_global(app: &AppHandle) -> Option<Point> {
+    let c = app.cursor_position().ok()?;
+    if MAC {
+        // tao scales the cursor (in points) by the PRIMARY monitor's scale.
+        let k = app
+            .primary_monitor()
+            .ok()
+            .flatten()
+            .map(|m| m.scale_factor())
+            .unwrap_or(1.0);
+        Some((c.x / k, c.y / k))
+    } else {
+        Some((c.x, c.y))
+    }
+}
+
+/// The monitor under the mouse (falls back to the primary monitor), and the
+/// cursor in that monitor's local logical coordinates.
+pub fn cursor_screen(app: &AppHandle) -> Option<(Screen, Option<Point>)> {
+    let list = screens(app);
+    let cursor = cursor_global(app);
+    let screen = cursor
+        .and_then(|c| screen_at(&list, c))
+        .or_else(|| primary(app))
+        .or_else(|| list.first().copied())?;
+    let local = cursor.map(|(x, y)| {
+        let r = screen.to_local(Rect {
+            x,
+            y,
+            w: 0.0,
+            h: 0.0,
+        });
+        (r.x, r.y)
+    });
+    Some((screen, local))
+}
+
+/// The monitor a tray icon is on, and the icon in that monitor's local
+/// logical coordinates. `pos`/`size` are tauri's (physical) tray rect.
+pub fn tray_icon_screen(list: &[Screen], pos: Point, size: Point) -> Option<(Screen, Rect)> {
+    tray_icon_screen_on(list, pos, size, MAC)
+}
+
+fn tray_icon_screen_on(
+    list: &[Screen],
+    pos: Point,
+    size: Point,
+    mac: bool,
+) -> Option<(Screen, Rect)> {
+    let found = if mac {
+        // The rect is points x the scale of the screen the icon is on: find
+        // the screen whose scale puts the icon inside it.
+        list.iter().copied().find(|s| {
+            let (cx, cy) = (
+                (pos.0 + size.0 / 2.0) / s.scale,
+                (pos.1 + size.1 / 2.0) / s.scale,
+            );
+            s.full.contains(cx, cy)
+        })
+    } else {
+        screen_at(list, (pos.0 + size.0 / 2.0, pos.1 + size.1 / 2.0))
+    }?;
+    let k = if mac { found.scale } else { 1.0 };
+    let icon = found.to_local(Rect {
+        x: pos.0 / k,
+        y: pos.1 / k,
+        w: size.0 / k,
+        h: size.1 / k,
+    });
+    Some((found, icon))
+}
+
+/// Move and size `win` to `local` (logical, relative to `screen`).
+pub fn place(win: &WebviewWindow, screen: &Screen, local: Rect) {
+    use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
+    let (gx, gy) = screen.to_global((local.x, local.y));
+    if MAC {
+        let _ = win.set_position(LogicalPosition::new(gx, gy));
+        let _ = win.set_size(LogicalSize::new(local.w, local.h));
+    } else {
+        let pos = PhysicalPosition::new(gx.round() as i32, gy.round() as i32);
+        // Move first (Windows may rescale the window for the new monitor's
+        // DPI), then size for this monitor, then make sure of the position.
+        let _ = win.set_position(pos);
+        let _ = win.set_size(PhysicalSize::new(
+            (local.w * screen.scale).round() as u32,
+            (local.h * screen.scale).round() as u32,
+        ));
+        let _ = win.set_position(pos);
+    }
 }
 
 /// Window position for a popover anchored to a tray / menu-bar icon.
@@ -324,7 +511,7 @@ mod tests {
             r,
             Rect {
                 x: 510.0,
-                y: 36.0,
+                y: 12.0,
                 w: 420.0,
                 h: 140.0
             }
@@ -356,6 +543,90 @@ mod tests {
         };
         let r = card_rect(right, 420.0, 140.0, None);
         assert_eq!(r.x, 1440.0 + 750.0);
-        assert_eq!(r.y, -164.0);
+        assert_eq!(r.y, -188.0);
+    }
+
+    fn scr(x: f64, y: f64, w: f64, h: f64, scale: f64, mac: bool) -> Screen {
+        let full = Rect { x, y, w, h };
+        Screen {
+            full,
+            work: full,
+            scale,
+            unit: if mac { 1.0 } else { scale },
+        }
+    }
+
+    #[test]
+    fn screen_at_handles_negative_and_gaps() {
+        // A monitor left of and above the main one (negative coordinates).
+        let list = [
+            scr(0.0, 0.0, 1440.0, 900.0, 2.0, true),
+            scr(-1920.0, -300.0, 1920.0, 1080.0, 1.0, true),
+        ];
+        assert_eq!(screen_at(&list, (-100.0, -200.0)), Some(list[1]));
+        assert_eq!(screen_at(&list, (100.0, 100.0)), Some(list[0]));
+        // Outside every monitor: nearest wins.
+        assert_eq!(screen_at(&list, (-2500.0, 0.0)), Some(list[1]));
+    }
+
+    #[test]
+    fn local_and_global_round_trip_with_scale() {
+        // Windows: a 150 % monitor right of a 100 % one, physical px.
+        let s = scr(1920.0, 0.0, 3840.0, 2160.0, 1.5, false);
+        let local = s.local_full();
+        assert_eq!((local.w, local.h), (2560.0, 1440.0));
+        assert_eq!(s.to_global((100.0, 10.0)), (1920.0 + 150.0, 15.0));
+        // macOS: points, no scaling.
+        let m = scr(-1440.0, 0.0, 1440.0, 900.0, 2.0, true);
+        assert_eq!(m.to_global((100.0, 10.0)), (-1340.0, 10.0));
+    }
+
+    #[test]
+    fn tray_icon_on_the_right_mac_screen() {
+        // Retina built-in (2x) at 0,0 and a 1x external to the right.
+        let list = [
+            scr(0.0, 0.0, 1512.0, 982.0, 2.0, true),
+            scr(1512.0, 0.0, 2560.0, 1440.0, 1.0, true),
+        ];
+        // Icon on the external's menu bar at x=3900 pt -> tray rect is x1.
+        let (s, icon) = tray_icon_screen_on(&list, (3900.0, 0.0), (24.0, 24.0), true).unwrap();
+        assert_eq!(s, list[1]);
+        assert_eq!((icon.x, icon.y), (3900.0 - 1512.0, 0.0));
+        // Icon on the built-in at x=1200 pt -> tray rect is x2 (2400 px).
+        let (s, icon) = tray_icon_screen_on(&list, (2400.0, 0.0), (48.0, 48.0), true).unwrap();
+        assert_eq!(s, list[0]);
+        assert_eq!((icon.x, icon.w), (1200.0, 24.0));
+    }
+
+    #[test]
+    fn tray_icon_on_the_right_windows_screen() {
+        // 150 % main at 0,0 and 100 % secondary left of it, physical px.
+        let list = [
+            scr(0.0, 0.0, 2880.0, 1620.0, 1.5, false),
+            scr(-1920.0, 0.0, 1920.0, 1080.0, 1.0, false),
+        ];
+        let (s, icon) = tray_icon_screen_on(&list, (2700.0, 1560.0), (36.0, 60.0), false).unwrap();
+        assert_eq!(s, list[0]);
+        assert_eq!((icon.x, icon.y, icon.w), (1800.0, 1040.0, 24.0));
+        let (s, _) = tray_icon_screen_on(&list, (-100.0, 1040.0), (24.0, 40.0), false).unwrap();
+        assert_eq!(s, list[1]);
+    }
+
+    #[test]
+    fn popover_stays_inside_a_left_monitor() {
+        // Taskbar icon at the far left of a secondary monitor (local coords).
+        let s = scr(-1920.0, 0.0, 1920.0, 1080.0, 1.0, false);
+        let icon = Rect {
+            x: 4.0,
+            y: 1050.0,
+            w: 24.0,
+            h: 30.0,
+        };
+        let (x, y) = popover_pos(s.local_work(), icon, 396.0, 476.0, 18.0);
+        let card_left = x + 18.0;
+        assert!(card_left >= 0.0, "card starts inside the monitor");
+        assert!(y + 476.0 - 18.0 <= 1080.0);
+        let (gx, _) = s.to_global((x, y));
+        assert!(gx >= -1920.0 - 18.0);
     }
 }
