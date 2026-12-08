@@ -35,6 +35,42 @@ pub async fn background_loop(app: AppHandle) {
     }
 }
 
+/// Release notes for a version.
+pub fn release_notes_url(version: &str) -> String {
+    let feed = feed_url();
+    // https://github.com/<owner>/<repo>/releases/latest/download/latest.json
+    let base = feed
+        .split("/releases/")
+        .next()
+        .unwrap_or("https://github.com/donghao0210/office-poke");
+    format!("{base}/releases/tag/v{version}")
+}
+
+/// After an update: "✅ Updated to Office Poke X" with "What's new", once.
+pub fn announce_if_updated(app: &AppHandle, had_settings: bool) {
+    use tauri::Manager;
+    let current = env!("CARGO_PKG_VERSION");
+    let st = app.state::<crate::app::AppState>();
+    let last = st.settings.lock().unwrap().last_version.clone();
+    if crate::settings::just_updated(last.as_deref(), current, had_settings) {
+        log::info!(
+            "updated from {} to {current}",
+            last.as_deref().unwrap_or("an older version")
+        );
+        crate::toast::show_with_link(
+            app,
+            &format!("✅ Updated to Office Poke {current}"),
+            "What's new",
+            &release_notes_url(current),
+            15_000,
+        );
+    }
+    if last.as_deref() != Some(current) {
+        st.settings.lock().unwrap().last_version = Some(current.to_string());
+        st.save_settings();
+    }
+}
+
 /// Install a downloaded update.
 ///
 /// On Windows the updater launches the installer and then ends the process
@@ -91,7 +127,10 @@ pub async fn check(app: &AppHandle, interactive: bool) {
         Ok(Some(update)) if interactive => {
             crate::toast::show(
                 app,
-                &format!("⬇️ Installing Office Poke {}…", update.version),
+                &format!(
+                    "⬇️ Updating to Office Poke {}… the app will restart",
+                    update.version
+                ),
             );
             log::info!(
                 "installing update {} (from {})",
@@ -136,6 +175,12 @@ pub async fn check(app: &AppHandle, interactive: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_notes_link() {
+        assert!(release_notes_url("0.2.3").ends_with("/office-poke/releases/tag/v0.2.3"));
+        assert!(release_notes_url("0.2.3").starts_with("https://github.com/"));
+    }
 
     #[test]
     fn each_version_is_announced_once() {

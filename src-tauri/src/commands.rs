@@ -34,6 +34,10 @@ pub struct StateView {
     picker_hotkey: String,
     launch_at_login: bool,
     sound: bool,
+    sound_attention: String,
+    sound_come_here: String,
+    volume: f64,
+    sounds: Vec<&'static str>,
     version: String,
     hidden: Vec<HiddenPerson>,
 }
@@ -64,6 +68,10 @@ pub fn get_state(st: State<'_, AppState>) -> StateView {
         picker_hotkey: s.picker_hotkey.clone(),
         launch_at_login: s.launch_at_login,
         sound: s.sound,
+        sound_attention: s.sound_attention.clone(),
+        sound_come_here: s.sound_come_here.clone(),
+        volume: s.volume,
+        sounds: settings::SOUND_NAMES.to_vec(),
         version: env!("CARGO_PKG_VERSION").into(),
         hidden: {
             let r = st.roster.lock().unwrap();
@@ -110,13 +118,20 @@ pub fn poke_and_toast(app: &AppHandle, slug: String, kind: PokeKind, note: Optio
 pub struct CardsView {
     cards: Vec<CardItem>,
     sound: bool,
+    sound_attention: String,
+    sound_come_here: String,
+    volume: f64,
 }
 
 #[tauri::command]
 pub fn get_cards(st: State<'_, AppState>) -> CardsView {
+    let s = st.settings();
     CardsView {
         cards: st.cards.lock().unwrap().clone(),
-        sound: st.settings.lock().unwrap().sound,
+        sound: s.sound,
+        sound_attention: s.sound_attention,
+        sound_come_here: s.sound_come_here,
+        volume: s.volume,
     }
 }
 
@@ -154,6 +169,27 @@ pub fn dismiss_card(app: AppHandle, poke_id: String) {
 #[tauri::command]
 pub fn get_toasts(t: State<'_, crate::toast::Toasts>) -> Vec<crate::toast::ToastItem> {
     t.0.lock().unwrap().clone()
+}
+
+/// Open a toast's link ("What's new"). The page only passes the toast id;
+/// the URL comes from the app, so a page can't open arbitrary links.
+#[tauri::command]
+pub fn open_toast_link(app: AppHandle, id: u64) {
+    use tauri_plugin_opener::OpenerExt;
+    let link = app
+        .state::<crate::toast::Toasts>()
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|t| t.id == id)
+        .and_then(|t| t.link.clone());
+    if let Some(url) = link {
+        if let Err(e) = app.opener().open_url(url, None::<&str>) {
+            log::warn!("opening link failed: {e}");
+        }
+    }
+    crate::toast::dismiss(&app, id);
 }
 
 #[tauri::command]
@@ -349,6 +385,12 @@ pub struct SettingsInput {
     picker_hotkey: String,
     launch_at_login: bool,
     sound: bool,
+    #[serde(default)]
+    sound_attention: Option<String>,
+    #[serde(default)]
+    sound_come_here: Option<String>,
+    #[serde(default)]
+    volume: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -394,6 +436,20 @@ pub async fn save_settings(app: AppHandle, input: SettingsInput) -> Result<SaveR
     new.picker_hotkey = input.picker_hotkey.trim().to_string();
     new.launch_at_login = input.launch_at_login;
     new.sound = input.sound;
+    let known = |n: &Option<String>| {
+        n.as_deref()
+            .filter(|n| settings::SOUND_NAMES.contains(n))
+            .map(str::to_string)
+    };
+    if let Some(n) = known(&input.sound_attention) {
+        new.sound_attention = n;
+    }
+    if let Some(n) = known(&input.sound_come_here) {
+        new.sound_come_here = n;
+    }
+    if let Some(v) = input.volume.filter(|v| v.is_finite()) {
+        new.volume = v.clamp(0.0, 1.0);
+    }
     crate::hotkeys::plan(&new)?;
 
     let connection_changed = new.server_url != old.server_url || new.token != old.token;

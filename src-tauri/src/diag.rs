@@ -60,6 +60,13 @@ pub fn log_startup(app: &AppHandle) {
     }));
 }
 
+/// Pages forward uncaught script errors here so they land in the log file.
+#[tauri::command]
+pub fn page_error(window: tauri::WebviewWindow, message: String) {
+    let message: String = message.chars().take(500).collect();
+    log::error!("script error in {}: {message}", window.label());
+}
+
 /// Pages call this when their script has run.
 #[tauri::command]
 pub fn page_ready(window: tauri::WebviewWindow) {

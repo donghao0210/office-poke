@@ -25,6 +25,10 @@
     #save-msg { margin-left: 8px; }
     footer { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 4px; border-top: 1px solid var(--line); margin-top: 22px; }
     .snooze button { padding: 5px 10px; }
+    .sound-row { margin: 6px 0; }
+    .sound-label { width: 110px; }
+    .play { padding: 5px 10px; }
+    #sound-opts.off { opacity: 0.55; }
   </style>
 </head>
 <body>
@@ -72,7 +76,24 @@
 
   <h2>General</h2>
   <label class="check"><input id="autostart" type="checkbox" /> Launch at login</label>
-  <label class="check"><input id="sound" type="checkbox" /> Play a short sound when poked</label>
+  <label class="check"><input id="sound" type="checkbox" /> Play a sound when poked</label>
+  <div id="sound-opts">
+    <div class="row sound-row">
+      <span class="sound-label">👀 Attention</span>
+      <select id="sound-attention" class="grow"></select>
+      <button class="play" data-play="sound-attention" title="Preview">▶</button>
+    </div>
+    <div class="row sound-row">
+      <span class="sound-label">🙋 Come here</span>
+      <select id="sound-come-here" class="grow"></select>
+      <button class="play" data-play="sound-come-here" title="Preview">▶</button>
+    </div>
+    <div class="row sound-row">
+      <span class="sound-label">Volume</span>
+      <input id="volume" type="range" min="0" max="100" step="5" class="grow" />
+      <span id="volume-val" class="hint" style="width:3em;text-align:right"></span>
+    </div>
+  </div>
 
   <h2>Don't poke me</h2>
   <div class="row snooze">
@@ -104,6 +125,7 @@
   </footer>
 </main>
 <script src="common.js"></script>
+<script src="sounds.js"></script>
 <script src="settings.js"></script>
 </body>
 </html>

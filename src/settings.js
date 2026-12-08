@@ -21,11 +21,29 @@ async function load() {
   $("picker-hotkey").value = state.picker_hotkey;
   $("autostart").checked = state.launch_at_login;
   $("sound").checked = state.sound;
+  renderSoundOpts();
   $("version").textContent = `Version ${state.version}`;
   renderSnooze();
   renderPins();
   renderHidden();
 }
+
+function renderSoundOpts() {
+  for (const [id, current] of [["sound-attention", state.sound_attention], ["sound-come-here", state.sound_come_here]]) {
+    $(id).replaceChildren(...state.sounds.map((n) =>
+      el("option", { value: n, selected: n === current }, SOUNDS[n] || n)));
+  }
+  $("volume").value = Math.round(state.volume * 100);
+  $("volume-val").textContent = `${$("volume").value}%`;
+  $("sound-opts").classList.toggle("off", !state.sound);
+}
+$("sound").addEventListener("change", () => $("sound-opts").classList.toggle("off", !$("sound").checked));
+$("volume").addEventListener("input", () => { $("volume-val").textContent = `${$("volume").value}%`; });
+// ▶ always plays, even with sound off, so you can choose before turning it on.
+document.querySelectorAll("[data-play]").forEach((b) =>
+  b.addEventListener("click", () => playSound($(b.dataset.play).value, $("volume").value / 100)));
+["sound-attention", "sound-come-here"].forEach((id) =>
+  $(id).addEventListener("change", () => playSound($(id).value, $("volume").value / 100)));
 
 function renderHidden() {
   const box = $("hidden-list");
@@ -201,6 +219,9 @@ $("save").addEventListener("click", async () => {
     picker_hotkey: $("picker-hotkey").value,
     launch_at_login: $("autostart").checked,
     sound: $("sound").checked,
+    sound_attention: $("sound-attention").value,
+    sound_come_here: $("sound-come-here").value,
+    volume: $("volume").value / 100,
   };
   $("save").disabled = true;
   setMsg($("save-msg"), "Saving…", "muted");

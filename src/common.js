@@ -7,6 +7,15 @@ const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 // still thinks is alive; showing it or sending it events later can hang the
 // whole app. Close through the app instead, which removes the window properly.
 window.close = () => { invoke("close_window").catch(() => {}); };
+
+// Uncaught script errors go to the app's log file (there is no console on
+// end-user machines).
+window.addEventListener("error", (e) => {
+  invoke("page_error", { message: `${e.message} at ${e.filename}:${e.lineno}` }).catch(() => {});
+});
+window.addEventListener("unhandledrejection", (e) => {
+  invoke("page_error", { message: `unhandled rejection: ${e.reason}` }).catch(() => {});
+});
 const listen = (event, fn) => window.__TAURI__.event.listen(event, fn);
 
 function el(tag, attrs = {}, ...children) {
