@@ -83,6 +83,9 @@ pub fn prepare(win: &WebviewWindow) {
     if let Err(e) = mac::make_panel(win, win.label()) {
         log::warn!("could not make {} a panel: {e}", win.label());
     }
+    // Windows: start parked (click-through, off-screen, 1x1) until needed.
+    #[cfg(windows)]
+    park(win);
     // On Linux (GTK) this panics on a window that was never shown, so it is
     // applied after showing instead (see show_passive).
     #[cfg(not(target_os = "linux"))]
@@ -128,6 +131,9 @@ pub fn show_passive(app: &AppHandle, label: &'static str) {
         };
         #[cfg(windows)]
         {
+            // Idle overlays are parked click-through (see park); the card and
+            // toast take clicks while they show something, the glow never.
+            let _ = win.set_ignore_cursor_events(label == EDGE);
             if let Ok(hwnd) = win.hwnd() {
                 win32::show_no_activate(hwnd.0 as _);
                 return;
@@ -154,6 +160,8 @@ pub fn show_focused(app: &AppHandle, label: &'static str) {
             }
         }
         if let Some(win) = app2.get_webview_window(label) {
+            #[cfg(windows)]
+            let _ = win.set_ignore_cursor_events(false);
             let _ = win.show();
             let _ = win.set_always_on_top(true);
             let _ = win.set_focus();
@@ -180,12 +188,29 @@ pub fn hide(app: &AppHandle, label: &'static str) {
             // the invisible toast stayed over the top-right corner and ate
             // clicks on other apps' minimize/maximize buttons.)
             #[cfg(windows)]
+            park(&win);
+            #[cfg(windows)]
             if let Ok(hwnd) = win.hwnd() {
                 win32::hide(hwnd.0 as _);
             }
             let _ = win.hide();
         }
     });
+}
+
+/// Where idle windows wait on Windows: far off every monitor.
+pub const PARK_AT: (i32, i32) = (-32000, -32000);
+
+/// Make an idle overlay harmless even if something keeps it "visible" (for
+/// example a screen-capture or monitoring hook): click-through
+/// (WS_EX_TRANSPARENT | WS_EX_LAYERED via tao), off every monitor, and 1x1 px.
+/// It is placed and sized again right before it is shown.
+#[cfg(windows)]
+pub fn park(win: &WebviewWindow) {
+    use tauri::{PhysicalPosition, PhysicalSize};
+    let _ = win.set_ignore_cursor_events(true);
+    let _ = win.set_size(PhysicalSize::new(1u32, 1u32));
+    let _ = win.set_position(PhysicalPosition::new(PARK_AT.0, PARK_AT.1));
 }
 
 /// Overlays that are visible but have nothing to show. `visible` and

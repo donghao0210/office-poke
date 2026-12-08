@@ -139,6 +139,14 @@ Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017
 
 If the app is frozen, end it in Task Manager (Office Poke) and start it again.
 
+**Something on screen doesn't take clicks while Office Poke runs.** Use
+**tray menu → Diagnostics…** (or run Office Poke again with `--diagnostics`).
+It writes `office-poke-diagnostics.txt` next to the log and opens it. Send
+that file. It lists every Office Poke window (visible or not, position and
+size in physical pixels, topmost and click-through flags), the monitors
+(scale and work area) and, on Windows, which window is actually on top along
+the upper part of each screen. It contains no token, names or messages.
+
 ## Security and privacy
 
 - Everyone in the office shares **one access token**. Anyone holding it can see
