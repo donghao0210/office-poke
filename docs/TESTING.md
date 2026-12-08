@@ -99,6 +99,14 @@ Use two monitors with **different scaling** if you can (e.g. a Retina laptop plu
 ### Edge glow on any monitor (0.2.5)
 - [ ] macOS and Windows, two monitors with different sizes and scaling (and one left of or above the main one): get poked with the mouse on each monitor. The glowing edge follows **exactly** the four edges of that monitor, not a smaller or shifted box.
 
+### Status chip (0.2.6)
+- [ ] Open the list from the tray and with the hotkey: the header shows your name and a chip **● Available**.
+- [ ] Click the chip → the menu opens; pick **Busy for 30 min**: the chip turns into "🔕 Busy until HH:MM" straight away, and a colleague's list shows you as busy within seconds. Their poke gets the automatic busy reply.
+- [ ] **Busy for the rest of today** shows "🔕 Busy for the rest of today"; **Busy until** with a time earlier than now means tomorrow; **Available** clears it everywhere.
+- [ ] Keyboard: Shift+Tab from the search box reaches the chip; Enter opens it; ↑/↓ move; Enter picks; Esc closes only the menu. With the menu closed, typing filters and Enter / Shift+Enter still poke.
+- [ ] Tray icon menu → **Status: …** shows the current state and offers the same choices.
+- [ ] Settings → "Don't poke me" still works and matches the chip.
+
 ### Busy names and photo (0.2.5)
 - [ ] A colleague snoozed for 30 min shows their **full name** in the list with "🔕 busy until 10:30" on a second line; hovering the row shows the 🙋 button without cutting the name.
 - [ ] A colleague snoozed "until end of day" shows "busy for the rest of today" (not "until 00:00"); your own tray menu and picker header say the same.

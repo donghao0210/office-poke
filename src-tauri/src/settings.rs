@@ -254,6 +254,23 @@ pub fn snooze_until<Tz: TimeZone>(choice: SnoozeChoice, now: DateTime<Tz>) -> Op
     }
 }
 
+/// The next time it is `hour:minute` locally: today if that is still at
+/// least a minute away, otherwise tomorrow.
+pub fn busy_until_time<Tz: TimeZone>(now: DateTime<Tz>, hour: u32, minute: u32) -> Option<i64> {
+    let at = NaiveTime::from_hms_opt(hour, minute, 0)?;
+    let tz = now.timezone();
+    let today = tz
+        .from_local_datetime(&now.date_naive().and_time(at))
+        .earliest()?;
+    if today.timestamp() > now.timestamp() + 60 {
+        return Some(today.timestamp());
+    }
+    let tomorrow = now.date_naive().succ_opt()?.and_time(at);
+    tz.from_local_datetime(&tomorrow)
+        .earliest()
+        .map(|t| t.timestamp())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,6 +369,27 @@ mod tests {
         assert!(s.toggle_favourite("a"));
         assert!(!s.toggle_favourite("a"));
         assert!(s.favourites.is_empty());
+    }
+
+    #[test]
+    fn busy_until_a_time() {
+        let tz = FixedOffset::east_opt(8 * 3600).unwrap();
+        let now = tz.with_ymd_and_hms(2026, 12, 8, 15, 10, 0).unwrap();
+        let today_1630 = tz.with_ymd_and_hms(2026, 12, 8, 16, 30, 0).unwrap();
+        let tomorrow_0900 = tz.with_ymd_and_hms(2026, 12, 9, 9, 0, 0).unwrap();
+        assert_eq!(busy_until_time(now, 16, 30), Some(today_1630.timestamp()));
+        // Already past today -> tomorrow.
+        assert_eq!(busy_until_time(now, 9, 0), Some(tomorrow_0900.timestamp()));
+        // "Now" (within a minute) also means tomorrow.
+        assert_eq!(
+            busy_until_time(now, 15, 10),
+            Some(
+                tz.with_ymd_and_hms(2026, 12, 9, 15, 10, 0)
+                    .unwrap()
+                    .timestamp()
+            )
+        );
+        assert_eq!(busy_until_time(now, 25, 0), None);
     }
 
     #[test]

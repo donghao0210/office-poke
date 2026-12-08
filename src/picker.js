@@ -34,9 +34,89 @@ function renderMe() {
   if (!state.configured) text = "Not set up yet";
   else if (c === "error") text = state.conn.message;
   else if (c === "connecting") text = "Connecting…";
-  else if (state.me.snoozed_until) text = `${state.me.name} · 🔕 ${untilText(state.me.snoozed_until)}`;
   else text = state.me.name;
   meEl.append(dot, el("span", { class: "muted" }, text));
+  renderChip();
+}
+
+// ---------------------------------------------------------------------------
+// Your status: a chip in the header with a one-click menu.
+const chip = document.getElementById("status-chip");
+const statusMenu = document.getElementById("status-menu");
+const busyTime = document.getElementById("busy-time");
+
+function renderChip() {
+  chip.hidden = !state.configured;
+  const until = state.me.snoozed_until;
+  chip.classList.toggle("busy", !!until);
+  chip.replaceChildren(
+    until ? `🔕 Busy ${untilText(until)}` : el("span", { class: "dot on" }),
+    until ? "" : "Available",
+    el("span", { class: "caret" }, "▾"));
+  for (const b of statusMenu.querySelectorAll("[data-snooze]")) {
+    b.classList.toggle("current", b.dataset.snooze === "off" && !until);
+  }
+}
+
+const statusOpen = () => !statusMenu.hidden;
+function menuItems() { return [...statusMenu.querySelectorAll("button, input")]; }
+
+function openStatus(focusFirst = true) {
+  closeMenu(); // the right-click menu, if open
+  // Suggest the next full hour for "Busy until".
+  const d = new Date(Date.now() + 60 * 60 * 1000);
+  busyTime.value = `${String(d.getHours()).padStart(2, "0")}:00`;
+  statusMenu.hidden = false;
+  chip.setAttribute("aria-expanded", "true");
+  if (focusFirst) menuItems()[0].focus();
+}
+function closeStatus(refocus = true) {
+  if (!statusOpen()) return;
+  statusMenu.hidden = true;
+  chip.setAttribute("aria-expanded", "false");
+  if (refocus) q.focus();
+}
+
+chip.addEventListener("click", () => (statusOpen() ? closeStatus() : openStatus()));
+for (const b of statusMenu.querySelectorAll("[data-snooze]")) {
+  b.addEventListener("click", async () => {
+    closeStatus();
+    await invoke("set_snooze", { choice: b.dataset.snooze });
+    refresh();
+  });
+}
+async function setBusyUntil() {
+  const [h, m] = (busyTime.value || "").split(":").map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) { busyTime.focus(); return; }
+  closeStatus();
+  try {
+    await invoke("set_busy_until_time", { hour: h, minute: m });
+  } catch (err) {
+    msg.className = "error";
+    msg.textContent = String(err);
+  }
+  refresh();
+}
+document.getElementById("busy-set").addEventListener("click", setBusyUntil);
+// A click outside the menu closes it.
+document.addEventListener("pointerdown", (e) => {
+  if (statusOpen() && !statusMenu.contains(e.target) && e.target !== chip && !chip.contains(e.target)) closeStatus(false);
+}, true);
+
+// Keys while the status menu is open: arrows move, Enter picks, Esc closes
+// the menu (not the picker). Returns true if handled.
+function statusKeys(e) {
+  if (!statusOpen()) return false;
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.preventDefault(); closeStatus(); return true; }
+  // In the time field the arrows change the time.
+  if (document.activeElement === busyTime && (e.key === "ArrowUp" || e.key === "ArrowDown")) return true;
+  if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); return true; }
+  if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); return true; }
+  if (e.key === "Enter" && document.activeElement === busyTime) { e.preventDefault(); setBusyUntil(); return true; }
+  // Enter / Space on a menu button: let the button handle it.
+  return true;
 }
 
 function filtered() {
@@ -143,6 +223,10 @@ async function send(person, kind) {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Shift") setShift(true);
+  if (statusKeys(e)) return;
+  // Enter on a focused header button (status chip, settings, close) presses
+  // that button instead of poking someone.
+  if (e.key === "Enter" && document.activeElement?.tagName === "BUTTON" && document.activeElement.closest("header")) return;
   if (e.key === "Escape") { e.preventDefault(); if (menuEl) closeMenu(); else invoke("hide_picker"); return; }
   if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(sel + 1, shown.length - 1); highlight(); }
   if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(sel - 1, 0); highlight(); }
@@ -161,6 +245,7 @@ window.addEventListener("blur", () => setTimeout(() => {
 }, 80));
 
 listen("picker-shown", async () => {
+  closeStatus(false);
   q.value = "";
   note.value = "";
   msg.textContent = "";

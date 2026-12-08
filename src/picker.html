@@ -21,6 +21,30 @@
     header { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
     header .me { flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     header button { padding: 3px 8px; font-size: 12px; }
+    .status-wrap { position: relative; flex: none; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px; max-width: 200px;
+      padding: 3px 9px; border-radius: 999px; font-size: 12px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .chip.busy { color: var(--warn); border-color: var(--warn); }
+    .chip .caret { opacity: 0.6; font-size: 10px; }
+    .status-menu {
+      position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 250px;
+      background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); padding: 4px;
+    }
+    .status-menu[hidden] { display: none; }
+    .status-menu > button {
+      display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+      border: none; background: transparent; padding: 7px 10px; font-size: 13px; border-radius: 6px;
+    }
+    .status-menu > button:hover, .status-menu > button:focus { background: var(--bg-2); outline: none; }
+    .status-menu > button.current { font-weight: 650; }
+    .until-row { display: flex; align-items: center; gap: 6px; padding: 6px 10px 4px; border-top: 1px solid var(--line); margin-top: 4px; font-size: 13px; }
+    .until-row label { flex: none; }
+    .until-row input { flex: 1; min-width: 0; padding: 4px 6px; font-size: 13px; }
+    .until-row button { padding: 4px 10px; font-size: 12px; }
     header .x {
       border: none; background: transparent; color: var(--muted);
       font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 6px;
@@ -72,6 +96,20 @@
   <div class="panel">
     <header>
       <div class="me" id="me"></div>
+      <div class="status-wrap">
+        <button id="status-chip" class="chip" aria-haspopup="menu" aria-expanded="false" title="Change your status"></button>
+        <div id="status-menu" class="status-menu" role="menu" hidden>
+          <button role="menuitem" data-snooze="off"><span class="dot on"></span>Available</button>
+          <button role="menuitem" data-snooze="min30">🔕 Busy for 30 min</button>
+          <button role="menuitem" data-snooze="hour1">🔕 Busy for 1 hour</button>
+          <button role="menuitem" data-snooze="end_of_day">🔕 Busy for the rest of today</button>
+          <div class="until-row">
+            <label for="busy-time">🔕 Busy until</label>
+            <input id="busy-time" type="time" step="300" />
+            <button id="busy-set" class="primary">Set</button>
+          </div>
+        </div>
+      </div>
       <button id="gear" title="Settings">⚙︎</button>
       <button id="close" class="x" title="Close (Esc)" aria-label="Close">×</button>
     </header>

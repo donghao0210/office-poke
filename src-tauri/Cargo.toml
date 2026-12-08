@@ -1,6 +1,6 @@
 [package]
 name = "office-poke"
-version = "0.2.5"
+version = "0.2.6"
 description = "Poke a colleague from the tray"
 edition = "2021"
 publish = false
