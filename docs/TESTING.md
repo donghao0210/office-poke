@@ -99,6 +99,11 @@ Use two monitors with **different scaling** if you can (e.g. a Retina laptop plu
 ### Edge glow on any monitor (0.2.5)
 - [ ] macOS and Windows, two monitors with different sizes and scaling (and one left of or above the main one): get poked with the mouse on each monitor. The glowing edge follows **exactly** the four edges of that monitor, not a smaller or shifted box.
 
+### Idle windows never take clicks (0.2.7, Windows)
+- [ ] After a poke, a reply toast and the "Updated to" toast have gone, click Chrome's new-tab, minimize and maximize buttons along the whole top of the screen (left to right): all work. Repeat with Office Poke's list opened and closed.
+- [ ] Tray menu → **Diagnostics…** opens a text file. While idle, the **card, edge, toast** and **picker** lines show `visible=false`, and their position is around `-32000,-32000` with size `1x1`. In the "What is on top" section no line is marked `*` (an Office Poke window) unless something is showing.
+- [ ] A poke still shows the card and glow on the right monitor, and the card's buttons and the toast still take clicks.
+
 ### Status chip (0.2.6)
 - [ ] Open the list from the tray and with the hotkey: the header shows your name and a chip **● Available**.
 - [ ] Click the chip → the menu opens; pick **Busy for 30 min**: the chip turns into "🔕 Busy until HH:MM" straight away, and a colleague's list shows you as busy within seconds. Their poke gets the automatic busy reply.

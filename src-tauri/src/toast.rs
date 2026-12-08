@@ -74,8 +74,10 @@ pub fn dismiss(app: &AppHandle, id: u64) {
 pub const TOAST_MARGIN: f64 = 6.0;
 
 pub fn relayout(app: &AppHandle) {
-    let n = app.state::<Toasts>().0.lock().unwrap().len().max(1);
-    layout(app, n);
+    let n = app.state::<Toasts>().0.lock().unwrap().len();
+    if n > 0 {
+        layout(app, n);
+    }
 }
 
 fn layout(app: &AppHandle, n: usize) {

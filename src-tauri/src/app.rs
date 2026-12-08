@@ -724,7 +724,12 @@ fn after_cards_changed(app: &AppHandle) {
 
 /// Size and place the card and the edge on the monitor under the cursor.
 pub fn layout_card(app: &AppHandle) {
-    let count = state(app).cards.lock().unwrap().len().max(1);
+    let count = state(app).cards.lock().unwrap().len();
+    if count == 0 {
+        // Idle: leave the windows parked (a late fit from the page must not
+        // move them back on screen).
+        return;
+    }
     let n = count as f64;
     // Until the page has measured itself for this many cards, estimate.
     let (w, h) = crate::fit::get(CARD, count).unwrap_or((

@@ -3,6 +3,7 @@
 pub mod app;
 pub mod commands;
 pub mod diag;
+pub mod diag_report;
 pub mod fit;
 pub mod hotkeys;
 pub mod ntfy;
@@ -23,7 +24,14 @@ use tauri_plugin_global_shortcut::ShortcutState;
 pub fn run() {
     let builder = tauri::Builder::default()
         // Must be first: a second launch just opens the picker of the first.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // `office-poke --diagnostics` writes the diagnostics report from
+            // the running copy (same as tray menu → Diagnostics…).
+            if args.iter().any(|a| a == "--diagnostics") {
+                log::info!("second launch with --diagnostics");
+                tray::run_diagnostics(app);
+                return;
+            }
             log::info!("second launch: showing the running instance");
             app::show_picker(app, app::PickerAnchor::Tray(None));
         }))

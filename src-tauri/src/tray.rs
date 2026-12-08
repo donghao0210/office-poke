@@ -150,6 +150,13 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         true,
         None::<&str>,
     )?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "diagnostics",
+        "Diagnostics…",
+        true,
+        None::<&str>,
+    )?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(
         app,
@@ -169,6 +176,7 @@ fn on_menu(app: &AppHandle, id: &str) {
             let app = app.clone();
             tauri::async_runtime::spawn(async move { crate::updates::check(&app, true).await });
         }
+        "diagnostics" => run_diagnostics(app),
         "quit" => app.exit(0),
         _ => {
             if let Some(rest) = id.strip_prefix("snooze:") {
@@ -189,4 +197,22 @@ fn on_menu(app: &AppHandle, id: &str) {
             }
         }
     }
+}
+
+/// Write the diagnostics report and open it in the default text editor
+/// (off the event-handler thread).
+pub fn run_diagnostics(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match crate::diag_report::write(&app) {
+            Ok(path) => {
+                use tauri_plugin_opener::OpenerExt;
+                let shown = path.display().to_string();
+                if app.opener().open_path(shown.clone(), None::<&str>).is_err() {
+                    crate::toast::show(&app, &format!("Diagnostics saved: {shown}"));
+                }
+            }
+            Err(e) => crate::toast::show(&app, &format!("⚠️ Diagnostics failed: {e}")),
+        }
+    });
 }
