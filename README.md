@@ -42,6 +42,10 @@ A poke never blocks or steals a click or a keystroke:
 - **Optional one-line note** under the list (Tab to reach it).
 - Rate limit per colleague: 3 Attention pokes a minute, 2 Come here pokes every 2 minutes.
 
+### Your status
+
+Click the status chip at the top of the list (**● Available** or **🔕 Busy until 10:30**) to change it in one click: **Available**, **Busy for 30 min**, **Busy for 1 hour**, **Busy for the rest of today**, or **Busy until** a time you type. The same choices are in the tray menu under **Status**. While you are busy, colleagues see it in their list, and their pokes get an automatic "busy until …" reply instead of a card.
+
 ### Settings
 
 Your name (your address is made from it, e.g. `poke-sam-lee`), an optional photo

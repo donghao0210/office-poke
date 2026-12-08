@@ -107,25 +107,30 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
 
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    // Same choices and words as the status chip in the picker.
+    let snoozed = s.is_snoozed(now());
+    let status_title = if snoozed {
+        format!(
+            "Status: 🔕 Busy {}",
+            app::until_text(s.snoozed_until.unwrap_or(0))
+        )
+    } else {
+        "Status: ● Available".to_string()
+    };
     let snooze = Submenu::with_items(
         app,
-        "Don't poke me",
+        status_title,
         true,
         &[
-            &MenuItem::with_id(app, "snooze:min30", "For 30 minutes", true, None::<&str>)?,
-            &MenuItem::with_id(app, "snooze:hour1", "For 1 hour", true, None::<&str>)?,
+            &MenuItem::with_id(app, "snooze:off", "● Available", snoozed, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "snooze:min30", "Busy for 30 min", true, None::<&str>)?,
+            &MenuItem::with_id(app, "snooze:hour1", "Busy for 1 hour", true, None::<&str>)?,
             &MenuItem::with_id(
                 app,
                 "snooze:end_of_day",
-                "Until end of day",
+                "Busy for the rest of today",
                 true,
-                None::<&str>,
-            )?,
-            &MenuItem::with_id(
-                app,
-                "snooze:off",
-                "Resume (available)",
-                s.snoozed_until.is_some(),
                 None::<&str>,
             )?,
         ],

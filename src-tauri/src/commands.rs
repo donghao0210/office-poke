@@ -365,9 +365,24 @@ pub fn set_snooze(app: AppHandle, choice: SnoozeChoice) {
     apply_snooze(&app, choice);
 }
 
+/// "Busy until HH:MM" from the picker's status menu: today, or tomorrow if
+/// that time has already passed. Returns the end time.
+#[tauri::command]
+pub fn set_busy_until_time(app: AppHandle, hour: u32, minute: u32) -> Result<i64, String> {
+    let until = settings::busy_until_time(chrono::Local::now(), hour, minute)
+        .ok_or("That isn't a valid time")?;
+    apply_snooze_until(&app, Some(until));
+    Ok(until)
+}
+
 pub fn apply_snooze(app: &AppHandle, choice: SnoozeChoice) {
+    apply_snooze_until(app, settings::snooze_until(choice, chrono::Local::now()));
+}
+
+/// Set (or clear) the snooze, save it, update the tray and every window, and
+/// tell everyone at once; tell them again when it runs out.
+pub fn apply_snooze_until(app: &AppHandle, until: Option<i64>) {
     let st = app.state::<AppState>();
-    let until = settings::snooze_until(choice, chrono::Local::now());
     st.settings.lock().unwrap().snoozed_until = until;
     st.save_settings();
     crate::tray::rebuild(app);

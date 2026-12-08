@@ -63,6 +63,7 @@ pub fn run() {
             diag::page_error,
             commands::close_window,
             commands::set_avatar,
+            commands::set_busy_until_time,
             commands::open_toast_link,
             commands::set_hidden,
             commands::leave_office_poke,
