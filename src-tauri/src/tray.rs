@@ -1,6 +1,6 @@
 //! Tray / menu-bar icon and its menu.
 
-use crate::app::{self, local_hm, now, AppState};
+use crate::app::{self, now, AppState};
 use crate::protocol::PokeKind;
 use crate::settings::SnoozeChoice;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -52,8 +52,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let status = match (s.is_configured(), s.is_snoozed(now())) {
         (false, _) => "Not set up yet".to_string(),
         (true, true) => format!(
-            "🔕 Snoozed until {}",
-            local_hm(s.snoozed_until.unwrap_or(0))
+            "🔕 Snoozed {}",
+            app::until_text(s.snoozed_until.unwrap_or(0))
         ),
         (true, false) => format!("{} · available", s.name),
     };

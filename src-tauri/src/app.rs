@@ -472,9 +472,38 @@ pub fn reply_text(name: &str, answer: Answer, until: Option<i64>) -> String {
         Answer::CantNow => format!("✋ {name} can't come now"),
         Answer::Seen => format!("👀 {name} saw your poke"),
         Answer::Busy => match until {
-            Some(t) => format!("🔕 {name} is busy until {}", local_hm(t)),
+            Some(t) => format!("🔕 {name} is busy {}", until_text(t)),
             None => format!("🔕 {name} is busy"),
         },
+    }
+}
+
+/// "until 10:30", "for the rest of today", "until tomorrow 09:00" or
+/// "until Mon 09:00" for a snooze ending at `t`, seen from now.
+pub fn until_text(t: i64) -> String {
+    until_text_at(t, chrono::Local::now())
+}
+
+pub fn until_text_at<Tz: chrono::TimeZone>(t: i64, now: chrono::DateTime<Tz>) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    use chrono::{Datelike, Duration, Timelike};
+    let Some(end) = now.timezone().timestamp_opt(t, 0).single() else {
+        return String::new();
+    };
+    let today = now.date_naive();
+    let tomorrow = today + Duration::days(1);
+    let hm = end.format("%H:%M");
+    if end.date_naive() == tomorrow && end.hour() == 0 && end.minute() == 0 {
+        // "End of day" snoozes end at the next midnight.
+        "for the rest of today".to_string()
+    } else if end.date_naive() == today {
+        format!("until {hm}")
+    } else if end.date_naive() == tomorrow {
+        format!("until tomorrow {hm}")
+    } else {
+        format!("until {} {hm}", end.weekday())
     }
 }
 
@@ -685,7 +714,7 @@ pub fn layout_card(app: &AppHandle) {
 
 /// Picker window size (logical). The visible card is inset by
 /// `PICKER_PAD` on every side; the rest of the window is transparent.
-pub const PICKER_W: f64 = 396.0;
+pub const PICKER_W: f64 = 420.0;
 pub const PICKER_H: f64 = 476.0;
 pub const PICKER_PAD: f64 = 18.0;
 
@@ -795,6 +824,22 @@ mod tests {
             "👍 Amy is listening"
         );
         assert!(reply_text("Amy", Answer::Busy, Some(0)).starts_with("🔕 Amy is busy until "));
+    }
+
+    #[test]
+    fn until_texts() {
+        use chrono::{FixedOffset, TimeZone};
+        let tz = FixedOffset::east_opt(8 * 3600).unwrap();
+        let now = tz.with_ymd_and_hms(2026, 12, 8, 9, 15, 0).unwrap(); // a Tuesday
+        let at = |d, h, m| {
+            tz.with_ymd_and_hms(2026, 12, d, h, m, 0)
+                .unwrap()
+                .timestamp()
+        };
+        assert_eq!(until_text_at(at(8, 10, 30), now), "until 10:30");
+        assert_eq!(until_text_at(at(9, 0, 0), now), "for the rest of today");
+        assert_eq!(until_text_at(at(9, 9, 0), now), "until tomorrow 09:00");
+        assert_eq!(until_text_at(at(11, 9, 0), now), "until Fri 09:00");
     }
 
     #[test]

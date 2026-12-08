@@ -63,6 +63,21 @@ function hm(unix) {
 
 const isMac = navigator.userAgent.includes("Mac");
 
+// "until 10:30", "for the rest of today", "until tomorrow 09:00",
+// "until Fri 09:00" (matches until_text in app.rs).
+function untilText(unix) {
+  const end = new Date(unix * 1000);
+  const now = new Date();
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  const same = (a, b) => a.toDateString() === b.toDateString();
+  const t = hm(unix);
+  if (same(end, tomorrow) && end.getHours() === 0 && end.getMinutes() === 0) return "for the rest of today";
+  if (same(end, now)) return `until ${t}`;
+  if (same(end, tomorrow)) return `until tomorrow ${t}`;
+  return `until ${end.toLocaleDateString([], { weekday: "short" })} ${t}`;
+}
+
 // Ask the app to size this window to what the page actually rendered.
 // `contentEl` is measured after layout; `pad` is the transparent body padding
 // around it; `count` is how many items it shows (cards, toasts). CSS pixels

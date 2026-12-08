@@ -91,6 +91,26 @@ pub fn prepare(win: &WebviewWindow) {
     }
 }
 
+/// Bring Office Poke to the front (macOS). The app is a menu-bar app that is
+/// normally never active, so a window or a file dialog it opens can end up
+/// behind other apps; call this before showing Settings.
+pub fn activate_app(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.run_on_main_thread(|| {
+            use tauri_nspanel::objc2::{class, msg_send, runtime::AnyObject};
+            unsafe {
+                let ns_app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+                if let Some(ns_app) = ns_app.as_ref() {
+                    let _: () = msg_send![ns_app, activateIgnoringOtherApps: true];
+                }
+            }
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+}
+
 /// Show a card/edge window without activating the app or taking focus.
 pub fn show_passive(app: &AppHandle, label: &'static str) {
     let app2 = app.clone();

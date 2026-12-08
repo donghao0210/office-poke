@@ -90,6 +90,14 @@ Use two monitors with **different scaling** if you can (e.g. a Retina laptop plu
 - [ ] `%LOCALAPPDATA%\io.github.donghao0210.officepoke\logs\office-poke.log` exists. Its first line shows the version and the WebView2 version, and it contains no `tk_` token.
 - [ ] Starting Office Poke a second time doesn't start a second copy (the first one shows its list).
 
+### Busy names and photo (0.2.5)
+- [ ] A colleague snoozed for 30 min shows their **full name** in the list with "🔕 busy until 10:30" on a second line; hovering the row shows the 🙋 button without cutting the name.
+- [ ] A colleague snoozed "until end of day" shows "busy for the rest of today" (not "until 00:00"); your own tray menu and picker header say the same.
+- [ ] Settings → **Choose photo…** (macOS: the file dialog comes to the front): pick a JPEG/PNG (an iPhone HEIC too on the Mac), drag to position it, zoom, **Use this photo**. The preview changes and "✓ Photo saved" appears, without pressing Save.
+- [ ] Drag an image file from Finder / Explorer onto Settings; copy an image (or take a screenshot to the clipboard) and press ⌘V / Ctrl+V in Settings: both open the cropper.
+- [ ] On a second computer, your photo appears in the list and on poke cards within a few seconds, without restarting.
+- [ ] **Use initials** removes the photo for everyone.
+
 ### Snooze
 - [ ] ✅ Don't poke me → 30 min: colleagues' lists show "busy until HH:MM"; a poke to you gets an automatic "🔕 … is busy until HH:MM" reply and no card.
 - [ ] Resume (or the end of the snooze) shows you as available again.

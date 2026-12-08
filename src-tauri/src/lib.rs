@@ -62,6 +62,7 @@ pub fn run() {
             diag::page_ready,
             diag::page_error,
             commands::close_window,
+            commands::set_avatar,
             commands::open_toast_link,
             commands::set_hidden,
             commands::leave_office_poke,

@@ -45,7 +45,8 @@ A poke never blocks or steals a click or a keystroke:
 ### Settings
 
 Your name (your address is made from it, e.g. `poke-sam-lee`), an optional photo
-(or initials), the office server and token, hotkeys, pinned people, launch at
+(choose a file, drag one in or paste one, crop it to a square; it is shrunk to a
+tiny JPEG and everyone sees it within seconds) or initials, the office server and token, hotkeys, pinned people, launch at
 login, sound, and **Don't poke me** for 30 min / 1 hour / end of day. While you
 are snoozed, colleagues see you as busy, and their pokes get an automatic
 "busy until 15:30" reply.
