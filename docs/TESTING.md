@@ -90,6 +90,15 @@ Use two monitors with **different scaling** if you can (e.g. a Retina laptop plu
 - [ ] `%LOCALAPPDATA%\io.github.donghao0210.officepoke\logs\office-poke.log` exists. Its first line shows the version and the WebView2 version, and it contains no `tk_` token.
 - [ ] Starting Office Poke a second time doesn't start a second copy (the first one shows its list).
 
+### Overlays never block other apps (0.2.5, Windows especially)
+- [ ] **Windows:** receive a poke (Attention), let it disappear or dismiss it, then click Chrome's (or any app's) **minimize** and **maximize** buttons at the top-right: they work. Do the same after a **Come here** you answered, and after a **reply toast** has gone (top-right corner).
+- [ ] Windows: with a poke showing, clicks outside the card (e.g. on the window under the glowing edge) still reach that window.
+- [ ] Windows: Task Manager's "Details" or a tool like Spy++ shows no visible Office Poke windows after the card/toast is gone (only the hidden ones).
+- [ ] After a poke, the log has no "visible with nothing to show" lines; if it does, the safety net hid a stray overlay (report it).
+
+### Edge glow on any monitor (0.2.5)
+- [ ] macOS and Windows, two monitors with different sizes and scaling (and one left of or above the main one): get poked with the mouse on each monitor. The glowing edge follows **exactly** the four edges of that monitor, not a smaller or shifted box.
+
 ### Busy names and photo (0.2.5)
 - [ ] A colleague snoozed for 30 min shows their **full name** in the list with "🔕 busy until 10:30" on a second line; hovering the row shows the 🙋 button without cutting the name.
 - [ ] A colleague snoozed "until end of day" shows "busy for the rest of today" (not "until 00:00"); your own tray menu and picker header say the same.

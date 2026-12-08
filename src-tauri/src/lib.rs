@@ -96,6 +96,7 @@ pub fn run() {
 
             diag::expect_page(&handle, platform::PICKER);
             create_windows(&handle)?;
+            tauri::async_runtime::spawn(app::overlay_watchdog(handle.clone()));
             commands::import_handout_config(&handle);
             tray::create(&handle)?;
             updates::announce_if_updated(&handle, had_settings);

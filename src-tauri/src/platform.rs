@@ -173,9 +173,36 @@ pub fn hide(app: &AppHandle, label: &'static str) {
             }
         }
         if let Some(win) = app2.get_webview_window(label) {
+            // Windows: the overlays were shown with a raw ShowWindow (so they
+            // never take focus), which tao doesn't know about; tao's hide()
+            // then thinks the window is already hidden and does nothing. Hide
+            // it ourselves, and drop it from the topmost band. (Before 0.2.5
+            // the invisible toast stayed over the top-right corner and ate
+            // clicks on other apps' minimize/maximize buttons.)
+            #[cfg(windows)]
+            if let Ok(hwnd) = win.hwnd() {
+                win32::hide(hwnd.0 as _);
+            }
             let _ = win.hide();
         }
     });
+}
+
+/// Overlays that are visible but have nothing to show. `visible` and
+/// `has_content` are (label, flag) pairs for the card, edge and toast.
+pub fn stray_overlays(
+    visible: &[(&'static str, bool)],
+    has_content: &[(&'static str, bool)],
+) -> Vec<&'static str> {
+    visible
+        .iter()
+        .filter(|(label, vis)| {
+            *vis && !has_content
+                .iter()
+                .any(|(l, content)| l == label && *content)
+        })
+        .map(|(label, _)| *label)
+        .collect()
 }
 
 #[cfg(windows)]
@@ -184,6 +211,22 @@ mod win32 {
         SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
         SWP_SHOWWINDOW, SW_SHOWNOACTIVATE,
     };
+
+    pub fn hide(hwnd: windows_sys::Win32::Foundation::HWND) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_NOTOPMOST, SW_HIDE};
+        unsafe {
+            ShowWindow(hwnd, SW_HIDE);
+            SetWindowPos(
+                hwnd,
+                HWND_NOTOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
 
     pub fn show_no_activate(hwnd: windows_sys::Win32::Foundation::HWND) {
         unsafe {
@@ -448,19 +491,40 @@ fn tray_icon_screen_on(
 pub fn place(win: &WebviewWindow, screen: &Screen, local: Rect) {
     use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
     let (gx, gy) = screen.to_global((local.x, local.y));
-    if MAC {
-        let _ = win.set_position(LogicalPosition::new(gx, gy));
-        let _ = win.set_size(LogicalSize::new(local.w, local.h));
+    for step in placement_steps(MAC) {
+        let _ = match (step, MAC) {
+            (Step::Size, true) => win.set_size(LogicalSize::new(local.w, local.h)),
+            (Step::Move, true) => win.set_position(LogicalPosition::new(gx, gy)),
+            (Step::Size, false) => win.set_size(PhysicalSize::new(
+                (local.w * screen.scale).round() as u32,
+                (local.h * screen.scale).round() as u32,
+            )),
+            (Step::Move, false) => {
+                win.set_position(PhysicalPosition::new(gx.round() as i32, gy.round() as i32))
+            }
+        };
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Step {
+    Size,
+    Move,
+}
+
+/// The order to size and move a window in.
+///
+/// - macOS: size FIRST. AppKit resizes a window keeping its bottom-left
+///   corner fixed, so resizing after moving shifts the top edge; a glow
+///   window grown to a full monitor would end up mostly above the screen
+///   (the 0.2.4 "glow box doesn't fit the second monitor" bug).
+/// - Windows/Linux: move first (Windows may rescale the window to the new
+///   monitor's DPI on the way), then size for that monitor, then move again.
+pub fn placement_steps(mac: bool) -> &'static [Step] {
+    if mac {
+        &[Step::Size, Step::Move]
     } else {
-        let pos = PhysicalPosition::new(gx.round() as i32, gy.round() as i32);
-        // Move first (Windows may rescale the window for the new monitor's
-        // DPI), then size for this monitor, then make sure of the position.
-        let _ = win.set_position(pos);
-        let _ = win.set_size(PhysicalSize::new(
-            (local.w * screen.scale).round() as u32,
-            (local.h * screen.scale).round() as u32,
-        ));
-        let _ = win.set_position(pos);
+        &[Step::Move, Step::Size, Step::Move]
     }
 }
 
@@ -574,6 +638,25 @@ mod tests {
             scale,
             unit: if mac { 1.0 } else { scale },
         }
+    }
+
+    #[test]
+    fn mac_sizes_before_moving() {
+        assert_eq!(placement_steps(true), &[Step::Size, Step::Move]);
+        assert_eq!(
+            placement_steps(false),
+            &[Step::Move, Step::Size, Step::Move]
+        );
+    }
+
+    #[test]
+    fn stray_overlays_are_found() {
+        let visible = [(CARD, true), (EDGE, true), (TOAST, true)];
+        // No cards, one toast: card and edge are strays, the toast isn't.
+        let content = [(CARD, false), (EDGE, false), (TOAST, true)];
+        assert_eq!(stray_overlays(&visible, &content), vec![CARD, EDGE]);
+        let hidden = [(CARD, false), (EDGE, false), (TOAST, false)];
+        assert!(stray_overlays(&hidden, &content).is_empty());
     }
 
     #[test]

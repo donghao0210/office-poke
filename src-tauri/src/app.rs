@@ -675,6 +675,41 @@ pub fn remove_card(app: &AppHandle, poke_id: &str) {
     after_cards_changed(app);
 }
 
+/// Safety net: every few seconds, hide any overlay (card, edge glow, toast)
+/// that is visible with nothing to show, and log it. An overlay left on
+/// screen, even fully transparent, is topmost and can swallow clicks meant
+/// for other apps.
+pub async fn overlay_watchdog(app: AppHandle) {
+    use crate::platform::TOAST;
+    loop {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let visible = |label| {
+            app.get_webview_window(label)
+                .and_then(|w| w.is_visible().ok())
+                .unwrap_or(false)
+        };
+        let has_cards = !state(&app).cards.lock().unwrap().is_empty();
+        let has_toasts = !app
+            .state::<crate::toast::Toasts>()
+            .0
+            .lock()
+            .unwrap()
+            .is_empty();
+        let strays = platform::stray_overlays(
+            &[
+                (CARD, visible(CARD)),
+                (EDGE, visible(EDGE)),
+                (TOAST, visible(TOAST)),
+            ],
+            &[(CARD, has_cards), (EDGE, has_cards), (TOAST, has_toasts)],
+        );
+        for label in strays {
+            log::warn!("{label} window was visible with nothing to show; hiding it");
+            platform::hide(&app, label);
+        }
+    }
+}
+
 fn after_cards_changed(app: &AppHandle) {
     let empty = state(app).cards.lock().unwrap().is_empty();
     if empty {
