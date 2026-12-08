@@ -1,7 +1,7 @@
 //! Small passive toast (top-right) for the caller: replies and "No answer yet".
 
 use crate::platform::{self, TOAST};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const TOAST_W: f64 = 340.0;
 pub const TOAST_H: f64 = 76.0;
@@ -86,11 +86,15 @@ fn layout(app: &AppHandle, n: usize) {
         TOAST_W + 2.0 * TOAST_MARGIN,
         TOAST_H * n as f64 + 8.0 * (n as f64 - 1.0) + 2.0 * TOAST_MARGIN,
     ));
+    // Top-right of the visible area of the monitor with the mouse.
+    let wk = screen.local_work();
     if let Some(w) = app.get_webview_window(TOAST) {
-        let _ = w.set_size(LogicalSize::new(tw, th));
-        let _ = w.set_position(LogicalPosition::new(
-            screen.x + screen.w - tw - 16.0 + TOAST_MARGIN,
-            screen.y + 36.0 - TOAST_MARGIN,
-        ));
+        let r = platform::Rect {
+            x: wk.x + wk.w - tw - 16.0 + TOAST_MARGIN,
+            y: wk.y + 12.0 - TOAST_MARGIN,
+            w: tw,
+            h: th,
+        };
+        platform::place(&w, &screen, r);
     }
 }
